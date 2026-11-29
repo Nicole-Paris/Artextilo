@@ -73,7 +73,6 @@ export default function SucursalesPage() {
   const [listaEmpleados, setListaEmpleados] = useState([]);
   const [sucursalSeleccionada, setSucursalSeleccionada] = useState(null);
 
-  // Modal para agregar o editar empleado directo en la sucursal seleccionada
   const [empleadoModalOpen, setEmpleadoModalOpen] = useState(false);
   const [editingEmpleado, setEditingEmpleado] = useState(null);
   const [roles, setRoles] = useState([
@@ -87,7 +86,6 @@ export default function SucursalesPage() {
   const [savingEmpleado, setSavingEmpleado] = useState(false);
   const [showPass, setShowPass] = useState(false);
 
-  // Para cambio de estado (activar / desactivar empleado)
   const [estadoTarget, setEstadoTarget] = useState(null);
   const [updatingEstadoId, setUpdatingEstadoId] = useState(null);
 
@@ -130,7 +128,6 @@ export default function SucursalesPage() {
       .catch(() => { });
   }, [loadSucursales, loadEmpleados]);
 
-  // Si hay una sucursal seleccionada y la lista de sucursales cambia, actualizarla
   useEffect(() => {
     if (sucursales.length > 0 && !sucursalSeleccionada) {
       setSucursalSeleccionada(sucursales[0]);
@@ -201,7 +198,6 @@ export default function SucursalesPage() {
       errors.horario_salida = 'La hora de salida debe ser posterior a la de entrada';
     }
 
-    // Validación de contraseña
     const pass = empleadoForm.contrasena;
     if (!editingEmpleado || pass) {
       if (

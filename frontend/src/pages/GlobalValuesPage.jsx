@@ -128,7 +128,6 @@ export default function GlobalValuesPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Estado del modal para agregar nuevo valor global
   const [modalCreateOpen, setModalCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -140,7 +139,6 @@ export default function GlobalValuesPage() {
     descripcion: '',
   });
 
-  // Estado del logotipo
   const [savedLogo, setSavedLogo] = useState(
     () => localStorage.getItem('artextilo_logo') || DEFAULT_LOGO,
   );
@@ -195,7 +193,6 @@ export default function GlobalValuesPage() {
     loadValues();
   }, [loadValues]);
 
-  // Lista dinámica de todas las categorías disponibles
   const availableCategories = useMemo(() => {
     const list = [...TIPO_ORDEN];
     values.forEach((v) => {
@@ -211,7 +208,6 @@ export default function GlobalValuesPage() {
     return list;
   }, [values]);
 
-  // Agrupamiento dinámico: cada categoría tiene su propia sección con su nombre
   const groups = useMemo(() => {
     const distinctTipos = Array.from(
       new Set(

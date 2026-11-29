@@ -197,7 +197,6 @@ export default function Layout() {
         const rol = String(emp.rol || '').toLowerCase();
         const esAdmin = rol.includes('admin');
 
-        // Para el administrador, siempre consultar sucursalesApi.list() para tener la lista completa y fresca
         if (esAdmin) {
           sucursalesApi
             .list()
@@ -207,7 +206,6 @@ export default function Layout() {
                 const activas = rawList.filter((s) => !s.estado || s.estado === 'activa');
                 setSucursalesDisponibles(activas);
 
-                // Si no tiene sucursal asignada o la actual no está entre las activas, sincronizar con la primera
                 if (activas.length > 0 && !activas.some((s) => Number(s.id_sucursal) === Number(emp.id_sucursal))) {
                   const updated = {
                     ...emp,

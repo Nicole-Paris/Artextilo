@@ -40,7 +40,6 @@ const FAST_CASH_BILLS = [50, 100, 200, 500, 1000];
 export default function PuntoVentaPage() {
   const navigate = useNavigate();
 
-  // Empleado y Sucursal de la sesión activa
   const [session, setSession] = useState(() => {
     try {
       const raw = localStorage.getItem('artextilo_empleado');
@@ -55,7 +54,6 @@ export default function PuntoVentaPage() {
   const userRole = String(session?.rol || '').trim().toLowerCase();
   const puedeGestionarCaja = ['administrador', 'admin', 'supervisor', 'gerente'].includes(userRole);
 
-  // Estado de caja
   const [cajaAbierta, setCajaAbierta] = useState(null);
   const [checkingCaja, setCheckingCaja] = useState(true);
   const [modalAbrirCaja, setModalAbrirCaja] = useState(false);
@@ -63,7 +61,6 @@ export default function PuntoVentaPage() {
   const [abriendoCaja, setAbriendoCaja] = useState(false);
   const [errorCaja, setErrorCaja] = useState('');
 
-  // Inventario y Catálogos
   const [inventario, setInventario] = useState([]);
   const [topProductosIds, setTopProductosIds] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -72,22 +69,18 @@ export default function PuntoVentaPage() {
   const [search, setSearch] = useState('');
   const [categoriaSel, setCategoriaSel] = useState('');
 
-  // Parámetros de mayoreo
   const [reglasMayoreo, setReglasMayoreo] = useState({
     minimoPiezas: 12,
     porcentaje: 10,
   });
 
-  // Carrito / Ticket de venta
   const [cart, setCart] = useState([]);
 
-  // Descuento manual
   const [aplicarDescuentoManual, setAplicarDescuentoManual] = useState(false);
   const [descuentoManualMonto, setDescuentoManualMonto] = useState('');
   const [descuentoManualMotivo, setDescuentoManualMotivo] = useState('');
   const [descuentoAutorizaId, setDescuentoAutorizaId] = useState('');
 
-  // Modal de Cobro
   const [modalCobro, setModalCobro] = useState(false);
   const [metodoPago, setMetodoPago] = useState('efectivo');
   const [montoRecibido, setMontoRecibido] = useState('');
@@ -95,18 +88,15 @@ export default function PuntoVentaPage() {
   const [processingSale, setProcessingSale] = useState(false);
   const [saleError, setSaleError] = useState('');
 
-  // Modal de Ticket Exitoso
   const [ticketVenta, setTicketVenta] = useState(null);
   const [modalTicket, setModalTicket] = useState(false);
 
-  // Pestañas: 'pos' (Venta en mostrador) | 'historial' (Historial de ventas registradas)
   const [activeTab, setActiveTab] = useState('pos');
   const [historialVentas, setHistorialVentas] = useState([]);
   const [loadingHistorial, setLoadingHistorial] = useState(false);
   const [searchHistorial, setSearchHistorial] = useState('');
   const [loadingDetalleVenta, setLoadingDetalleVenta] = useState(false);
 
-  // Escuchar cambios de sucursal en el header
   useEffect(() => {
     function handleStorageChange() {
       try {
@@ -118,7 +108,6 @@ export default function PuntoVentaPage() {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  // Verificar caja abierta del empleado activo
   const checkCaja = useCallback(async () => {
     if (!idEmpleado) {
       setCajaAbierta(null);
@@ -140,7 +129,6 @@ export default function PuntoVentaPage() {
     checkCaja();
   }, [checkCaja]);
 
-  // Cargar inventario de la sucursal activa
   const loadInventario = useCallback(async () => {
     if (!idSucursal) {
       setInventario([]);
@@ -182,7 +170,6 @@ export default function PuntoVentaPage() {
     loadInventario();
   }, [loadInventario]);
 
-  // Cargar historial de ventas directas de POS
   const loadHistorialVentas = useCallback(async () => {
     setLoadingHistorial(true);
     try {
@@ -208,7 +195,6 @@ export default function PuntoVentaPage() {
     }
   }, [activeTab, loadHistorialVentas]);
 
-  // Filtrado y totales del historial
   const ventasFiltradas = useMemo(() => {
     const term = searchHistorial.trim().toLowerCase();
     return historialVentas.filter((v) => {
@@ -230,7 +216,6 @@ export default function PuntoVentaPage() {
     [ventasFiltradas],
   );
 
-  // Ver ticket o reimprimir desde el historial
   async function verTicketHistorial(pedidoResumen) {
     setLoadingDetalleVenta(true);
     try {
@@ -266,7 +251,6 @@ export default function PuntoVentaPage() {
     }
   }
 
-  // Abrir caja directamente desde POS
   async function handleAbrirCaja(e) {
     e.preventDefault();
     setErrorCaja('');
@@ -291,15 +275,12 @@ export default function PuntoVentaPage() {
     }
   }
 
-  // Filtrado de productos en inventario
   const productosFiltrados = useMemo(() => {
     const term = search.trim().toLowerCase();
 
-    // Filtro "Más vendidas" (por defecto cuando categoriaSel === '')
     if (!categoriaSel) {
       let items = [...inventario];
 
-      // Ordenar por volumen de ventas (los que están en topProductosIds primero)
       items.sort((a, b) => {
         const idxA = topProductosIds.indexOf(a.id_producto);
         const idxB = topProductosIds.indexOf(b.id_producto);
@@ -323,11 +304,9 @@ export default function PuntoVentaPage() {
         });
       }
 
-      // Exactamente las 8 más vendidas
       return items.slice(0, 8);
     }
 
-    // Filtrar por categoría seleccionada
     return inventario.filter((item) => {
       if (String(item.id_categoria) !== String(categoriaSel)) {
         return false;
@@ -346,16 +325,15 @@ export default function PuntoVentaPage() {
     });
   }, [inventario, search, categoriaSel, topProductosIds]);
 
-  // Agregar producto al carrito (validando stock)
   function addToCart(producto) {
     const stockActual = Number(producto.stock_actual || 0);
-    if (stockActual <= 0) return; // No permitir agregar productos sin stock
+    if (stockActual <= 0) return;
 
     setCart((prev) => {
       const existing = prev.find((item) => item.id_producto === producto.id_producto);
       if (existing) {
         if (existing.cantidad >= stockActual) {
-          return prev; // No exceder el stock disponible
+          return prev;
         }
         return prev.map((item) =>
           item.id_producto === producto.id_producto
@@ -404,7 +382,6 @@ export default function PuntoVentaPage() {
     setDescuentoManualMotivo('');
   }
 
-  // Cálculos de totales
   const totalPiezas = useMemo(
     () => cart.reduce((acc, item) => acc + item.cantidad, 0),
     [cart],
@@ -435,7 +412,6 @@ export default function PuntoVentaPage() {
 
   const total = Math.max(0, subtotal - descuentoCalculado);
 
-  // Verificar si hay artículos en el carrito sin stock disponible
   const hayArticulosSinStock = useMemo(() => {
     return cart.some(
       (item) =>
@@ -444,7 +420,6 @@ export default function PuntoVentaPage() {
     );
   }, [cart]);
 
-  // Abrir modal de cobro
   function abrirCobro() {
     if (cart.length === 0 || !cajaAbierta || hayArticulosSinStock) return;
     setMontoRecibido(String(total));
@@ -454,12 +429,10 @@ export default function PuntoVentaPage() {
     setModalCobro(true);
   }
 
-  // Cálculo de cambio en efectivo
   const numRecibido = Number(montoRecibido) || 0;
   const cambio = metodoPago === 'efectivo' ? Math.max(0, numRecibido - total) : 0;
   const saldoFaltante = metodoPago === 'efectivo' ? Math.max(0, total - numRecibido) : 0;
 
-  // Confirmar y registrar venta
   async function handleFinalizarVenta(e) {
     e.preventDefault();
     setSaleError('');
@@ -526,7 +499,6 @@ export default function PuntoVentaPage() {
       const res = await pedidosApi.create(payload);
       const pedidoCreado = res.data;
 
-      // Armar ticket con datos enriquecidos para imprimir
       const ticketInfo = {
         ...pedidoCreado,
         articulos: [...cart],
@@ -547,7 +519,6 @@ export default function PuntoVentaPage() {
       clearCart();
       setModalTicket(true);
 
-      // Recargar inventario para actualizar stocks y sincronizar historial
       loadInventario();
       loadHistorialVentas();
     } catch (err) {

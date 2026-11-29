@@ -97,7 +97,6 @@ export default function ReportesPage() {
   const [error, setError] = useState('');
   const [searchTable, setSearchTable] = useState('');
 
-  // Sincronizar automáticamente si se cambia la sucursal activa con el botón junto al perfil
   useEffect(() => {
     function handleStorageChange() {
       const activeId = getActiveSucursalId();
@@ -110,7 +109,6 @@ export default function ReportesPage() {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  // Cargar sucursales para el filtro
   useEffect(() => {
     sucursalesApi
       .list()

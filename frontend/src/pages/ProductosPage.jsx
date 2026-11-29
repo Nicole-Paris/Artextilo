@@ -36,7 +36,6 @@ export default function ProductosPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'categorias' ? 'categorias' : 'productos';
 
-  // --- Estado de Productos ---
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [search, setSearch] = useState('');
@@ -53,7 +52,6 @@ export default function ProductosPage() {
   const [estadoTarget, setEstadoTarget] = useState(null);
   const [updatingEstadoId, setUpdatingEstadoId] = useState(null);
 
-  // --- Estado de Categorías ---
   const [categoriasList, setCategoriasList] = useState([]);
   const [categorySearch, setCategorySearch] = useState('');
   const [categoryForm, setCategoryForm] = useState(INITIAL_CATEGORY_FORM);
@@ -132,7 +130,6 @@ export default function ProductosPage() {
     return () => clearTimeout(timer);
   }, [success]);
 
-  // --- Handlers de Productos ---
   const handleChange = (e) => {
     const { name, value } = e.target;
     const nextValue = ['costo_compra', 'precio_unitario'].includes(name)
@@ -273,7 +270,6 @@ export default function ProductosPage() {
     setFormError('');
   };
 
-  // --- Handlers de Categorías ---
   const handleCategoryChange = (e) => {
     setCategoryForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
     setCategoryFormError('');

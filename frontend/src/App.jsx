@@ -5,7 +5,6 @@ import Layout from './components/Layout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-// Code-splitting de páginas con React.lazy para reducir el bundle inicial
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const CajaPage = lazy(() => import('./pages/CajaPage.jsx'));

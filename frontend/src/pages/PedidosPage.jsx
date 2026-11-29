@@ -313,13 +313,10 @@ export default function PedidosPage() {
   const [createPagoTouched, setCreatePagoTouched] = useState({});
   const [aplicarDescuentoManual, setAplicarDescuentoManual] = useState(false);
 
-  // Búsqueda y selección interactiva de cliente
   const [clienteSearchOpen, setClienteSearchOpen] = useState(false);
 
-  // Búsqueda interactiva de productos por fila
   const [activeProductoDropdown, setActiveProductoDropdown] = useState(null);
 
-  // Registro rápido de cliente desde nuevo pedido
   const [quickClienteModalOpen, setQuickClienteModalOpen] = useState(false);
   const [quickClienteForm, setQuickClienteForm] = useState({
     nombre: '',
@@ -626,7 +623,6 @@ export default function PedidosPage() {
 
   const totals = useMemo(() => {
     const productosDetalle = createForm.productos.map((row) => {
-      // Únicamente vincular producto si el usuario lo seleccionó explícitamente por id_producto
       const matchedItem = row.id_producto
         ? productosDisponibles.find(
           (inventarioItem) =>
@@ -921,8 +917,6 @@ export default function PedidosPage() {
 
   function handleProductoTextoChange(index, value) {
     setCreateError('');
-    // Al escribir, solo actualizamos el texto de búsqueda y limpiamos id_producto
-    // El producto solo se asignará cuando el usuario haga clic en una opción de la lista
     setCreateForm((current) => ({
       ...current,
       productos: current.productos.map((item, itemIndex) =>

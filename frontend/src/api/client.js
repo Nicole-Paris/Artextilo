@@ -23,7 +23,6 @@ export async function request(path, options = {}) {
   const body = contentType.includes('application/json') ? await response.json() : null;
 
   if (!response.ok) {
-    // Si la sesión expiró o el token es inválido, limpiar sesión y redirigir al login
     if (response.status === 401 && !path.includes('/auth/login')) {
       localStorage.removeItem('artextilo_token');
       localStorage.removeItem('artextilo_empleado');
