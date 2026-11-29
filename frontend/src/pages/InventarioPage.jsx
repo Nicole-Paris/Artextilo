@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Store,
 } from 'lucide-react';
 import Alert from '../components/Alert.jsx';
 import Button from '../components/Button.jsx';
@@ -23,6 +22,7 @@ import { inventarioApi } from '../api/inventario.js';
 import { productosApi } from '../api/productos.js';
 import { sucursalesApi } from '../api/sucursales.js';
 import { categoriasApi } from '../api/categorias.js';
+import { isAdmin } from '../lib/roles.js';
 
 const MOTIVOS_ENTRADA = [
   'Recepción de taller / maquila',
@@ -39,7 +39,29 @@ const MOTIVOS_SALIDA = [
   'Muestra comercial',
 ];
 
+function getSucursalSesion() {
+  try {
+    const empleado = JSON.parse(
+      localStorage.getItem('artextilo_empleado') || 'null',
+    );
+    const idSucursal = empleado?.id_sucursal;
+
+    return idSucursal == null ? '' : String(idSucursal);
+  } catch {
+    return '';
+  }
+}
+
 export default function InventarioPage() {
+  const empleadoActual = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('artextilo_empleado') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+  const isAdminUser = isAdmin(empleadoActual);
+
   const [activeTab, setActiveTab] = useState('existencias');
 
   const [inventario, setInventario] = useState([]);
@@ -56,10 +78,26 @@ export default function InventarioPage() {
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
 
-  const [selectedSucursal, setSelectedSucursal] = useState('');
+  const [selectedSucursal, setSelectedSucursal] = useState(() => getSucursalSesion());
+
+  useEffect(() => {
+    function handleStorage() {
+      const id = getSucursalSesion();
+      if (id) setSelectedSucursal(id);
+    }
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSucursal && sucursales.length > 0) {
+      setSelectedSucursal(String(sucursales[0].id_sucursal));
+    }
+  }, [selectedSucursal, sucursales]);
+
   const [selectedCategoria, setSelectedCategoria] = useState('');
   const [search, setSearch] = useState('');
-  const [soloBajoStock, setSoloBajoStock] = useState(false);
+  const [filtroStock, setFiltroStock] = useState('');
   const [filtroTipoMovimiento, setFiltroTipoMovimiento] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -76,20 +114,6 @@ export default function InventarioPage() {
     motivo: 'Recepción de taller / maquila',
   });
   const [savingMovimiento, setSavingMovimiento] = useState(false);
-
-  const [modalAsignarOpen, setModalAsignarOpen] = useState(false);
-  const [formAsignar, setFormAsignar] = useState({
-    id_producto: '',
-    id_sucursal: '',
-    stock_minimo: 5,
-    stock_inicial: 0,
-  });
-  const [savingAsignar, setSavingAsignar] = useState(false);
-
-  const [modalMinimoOpen, setModalMinimoOpen] = useState(false);
-  const [selectedItemForMinimo, setSelectedItemForMinimo] = useState(null);
-  const [nuevoStockMinimo, setNuevoStockMinimo] = useState(5);
-  const [savingMinimo, setSavingMinimo] = useState(false);
 
   useEffect(() => {
     async function loadCatalogs() {
@@ -118,7 +142,6 @@ export default function InventarioPage() {
       if (selectedSucursal) filters.id_sucursal = selectedSucursal;
       if (selectedCategoria) filters.id_categoria = selectedCategoria;
       if (search) filters.search = search;
-      if (soloBajoStock) filters.bajo_stock = true;
 
       const [invRes, statsRes] = await Promise.all([
         inventarioApi.list(filters),
@@ -133,7 +156,7 @@ export default function InventarioPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedSucursal, selectedCategoria, search, soloBajoStock]);
+  }, [selectedSucursal, selectedCategoria, search]);
 
   const fetchMovimientos = useCallback(async () => {
     try {
@@ -160,13 +183,18 @@ export default function InventarioPage() {
     }
   }, [activeTab, fetchInventario, fetchMovimientos]);
 
+  const inventarioVisible = filtroStock
+    ? inventario.filter((item) => item.estado_stock === filtroStock)
+    : inventario;
+
   const handleOpenMovimiento = (item, defaultTipo = 'entrada') => {
+    const finalTipo = !isAdminUser ? 'entrada' : defaultTipo;
     setSelectedItemForMovimiento(item);
     setFormMovimiento({
       id_inventario: item.id_inventario,
-      tipo: defaultTipo,
+      tipo: finalTipo,
       cantidad: 1,
-      motivo: defaultTipo === 'entrada' ? MOTIVOS_ENTRADA[0] : MOTIVOS_SALIDA[0],
+      motivo: finalTipo === 'entrada' ? MOTIVOS_ENTRADA[0] : MOTIVOS_SALIDA[0],
     });
     setModalMovimientoOpen(true);
   };
@@ -211,76 +239,6 @@ export default function InventarioPage() {
     }
   };
 
-  const handleOpenAsignar = () => {
-    setFormAsignar({
-      id_producto: '',
-      id_sucursal: selectedSucursal || (sucursales[0]?.id_sucursal ?? ''),
-      stock_minimo: 5,
-      stock_inicial: 0,
-    });
-    setModalAsignarOpen(true);
-  };
-
-  const handleSaveAsignar = async (e) => {
-    e.preventDefault();
-    if (!formAsignar.id_producto) {
-      setError('Por favor selecciona una prenda.');
-      return;
-    }
-    if (!formAsignar.id_sucursal) {
-      setError('Por favor selecciona una sucursal.');
-      return;
-    }
-
-    try {
-      setSavingAsignar(true);
-      setError('');
-      setSuccess('');
-
-      await inventarioApi.create({
-        id_producto: Number(formAsignar.id_producto),
-        id_sucursal: Number(formAsignar.id_sucursal),
-        stock_minimo: Number(formAsignar.stock_minimo) || 0,
-        stock_inicial: Number(formAsignar.stock_inicial) || 0,
-      });
-
-      setSuccess('Prenda asignada al inventario de la sucursal correctamente.');
-      setModalAsignarOpen(false);
-      fetchInventario();
-    } catch (err) {
-      setError(err.message || 'Error al asignar prenda al inventario.');
-    } finally {
-      setSavingAsignar(false);
-    }
-  };
-
-  const handleOpenMinimo = (item) => {
-    setSelectedItemForMinimo(item);
-    setNuevoStockMinimo(item.stock_minimo);
-    setModalMinimoOpen(true);
-  };
-
-  const handleSaveMinimo = async (e) => {
-    e.preventDefault();
-    try {
-      setSavingMinimo(true);
-      setError('');
-      setSuccess('');
-
-      await inventarioApi.updateStockMinimo(selectedItemForMinimo.id_inventario, {
-        stock_minimo: Number(nuevoStockMinimo),
-      });
-
-      setSuccess('Stock mínimo actualizado correctamente.');
-      setModalMinimoOpen(false);
-      fetchInventario();
-    } catch (err) {
-      setError(err.message || 'Error al actualizar stock mínimo.');
-    } finally {
-      setSavingMinimo(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -289,26 +247,16 @@ export default function InventarioPage() {
             Control de Inventario y Movimientos
           </h1>
           <p className="text-sm text-muted">
-            Existencias en tiempo real por sucursal, alertas de stock y trazabilidad de prendas
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Button
-            variant="secondary"
+            variant="primary"
             onClick={() => handleOpenMovimiento(inventario[0] || {}, 'entrada')}
             disabled={inventario.length === 0}
             className="text-xs sm:text-sm"
           >
-            <ArrowUpRight className="h-4 w-4 text-forest" />
             Registrar Movimiento
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleOpenAsignar}
-            className="text-xs sm:text-sm"
-          >
-            <Plus className="h-4 w-4" />
-            Asignar Prenda a Sucursal
           </Button>
         </div>
       </div>
@@ -358,7 +306,7 @@ export default function InventarioPage() {
               <Package className="h-5 w-5 text-forest" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Prendas Asignadas</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Prendas en Sucursal</p>
               <p className="text-2xl font-bold text-ink">
                 {stats.total_productos_asignados ?? 0}
               </p>
@@ -400,29 +348,30 @@ export default function InventarioPage() {
           <button
             type="button"
             onClick={() => setActiveTab('existencias')}
-            className={`pb-3 text-sm font-semibold transition ${
-              activeTab === 'existencias'
+            className={`pb-3 text-sm font-semibold transition ${activeTab === 'existencias'
                 ? 'border-b-2 border-clay text-clay'
                 : 'text-muted hover:text-ink'
-            }`}
+              }`}
           >
             Existencias por Sucursal
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('movimientos')}
-            className={`pb-3 text-sm font-semibold transition ${
-              activeTab === 'movimientos'
+            className={`pb-3 text-sm font-semibold transition ${activeTab === 'movimientos'
                 ? 'border-b-2 border-clay text-clay'
                 : 'text-muted hover:text-ink'
-            }`}
+              }`}
           >
             Historial de Movimientos
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 gap-3 ${activeTab === 'existencias' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          }`}
+      >
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
@@ -432,21 +381,6 @@ export default function InventarioPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-xl border border-line bg-white pl-9 pr-4 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
           />
-        </div>
-
-        <div>
-          <select
-            value={selectedSucursal}
-            onChange={(e) => setSelectedSucursal(e.target.value)}
-            className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
-          >
-            <option value="">Todas las sucursales</option>
-            {sucursales.map((suc) => (
-              <option key={suc.id_sucursal} value={suc.id_sucursal}>
-                {suc.nombre} ({suc.ciudad || 'Local'})
-              </option>
-            ))}
-          </select>
         </div>
 
         {activeTab === 'existencias' ? (
@@ -466,16 +400,17 @@ export default function InventarioPage() {
               </select>
             </div>
 
-            <div className="flex items-center">
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={soloBajoStock}
-                  onChange={(e) => setSoloBajoStock(e.target.checked)}
-                  className="h-4 w-4 rounded border-line text-clay focus:ring-clay"
-                />
-                <span className="font-medium text-amber-700">Ver solo alertas (Bajo stock / Agotado)</span>
-              </label>
+            <div>
+              <select
+                value={filtroStock}
+                onChange={(e) => setFiltroStock(e.target.value)}
+                aria-label="Filtrar por stock"
+                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+              >
+                <option value="">Stock</option>
+                <option value="bajo_stock">Bajo stock</option>
+                <option value="agotado">Agotados</option>
+              </select>
             </div>
           </>
         ) : (
@@ -503,13 +438,7 @@ export default function InventarioPage() {
                     Prenda & SKU
                   </th>
                   <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
-                    Sucursal
-                  </th>
-                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
                     Color & Talla
-                  </th>
-                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
-                    Precio Venta
                   </th>
                   <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-muted">
                     Mínimo
@@ -518,25 +447,25 @@ export default function InventarioPage() {
                     Stock Actual
                   </th>
                   <th className="px-6 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-muted">
-                    Acciones de Stock
+                    Acciones
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line bg-white">
-                {loading && inventario.length === 0 ? (
+                {loading && inventarioVisible.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="px-6 py-8 text-center text-sm text-muted">
+                    <td colSpan="5" className="px-6 py-8 text-center text-sm text-muted">
                       Cargando existencias de inventario...
                     </td>
                   </tr>
-                ) : inventario.length === 0 ? (
+                ) : inventarioVisible.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="px-6 py-8 text-center text-sm text-muted">
+                    <td colSpan="5" className="px-6 py-8 text-center text-sm text-muted">
                       No se encontraron registros de inventario con los filtros aplicados.
                     </td>
                   </tr>
                 ) : (
-                  inventario.map((item) => (
+                  inventarioVisible.map((item) => (
                     <tr key={item.id_inventario} className="transition hover:bg-sand/20">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="font-semibold text-ink">{item.producto_nombre}</div>
@@ -545,41 +474,22 @@ export default function InventarioPage() {
                         </div>
                       </td>
 
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-ink">
-                        <div className="flex items-center gap-1.5 font-medium">
-                          <Store className="h-4 w-4 text-muted" />
-                          {item.sucursal_nombre}
-                        </div>
-                      </td>
-
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-muted capitalize">
                         {item.producto_color} • Talla {item.producto_talla}
                       </td>
 
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-ink">
-                        ${Number(item.producto_precio).toLocaleString('es-MX')} MXN
-                      </td>
-
                       <td className="px-6 py-4 whitespace-nowrap text-center text-sm text-muted">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenMinimo(item)}
-                          title="Clic para cambiar stock mínimo"
-                          className="rounded-lg border border-line px-2 py-0.5 text-xs font-semibold hover:bg-sand"
-                        >
-                          {item.stock_minimo} pzas
-                        </button>
+                        {item.stock_minimo} pzas
                       </td>
 
                       <td className="px-6 py-4 whitespace-nowrap text-center">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${
-                            item.estado_stock === 'agotado'
+                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${item.estado_stock === 'agotado'
                               ? 'bg-red-100 text-red-800'
                               : item.estado_stock === 'bajo_stock'
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-forest/10 text-forest'
-                          }`}
+                            }`}
                         >
                           {item.stock_actual} pzas
                           {item.estado_stock === 'agotado' && ' (Agotado)'}
@@ -587,23 +497,27 @@ export default function InventarioPage() {
                         </span>
                       </td>
 
-                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                        <div className="flex justify-end gap-1.5">
+                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5 justify-end">
                           <button
                             type="button"
                             onClick={() => handleOpenMovimiento(item, 'entrada')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-forest/10 px-2.5 py-1 text-xs font-semibold text-forest hover:bg-forest/20"
+                            className="inline-flex items-center gap-1 rounded-lg border border-forest/30 bg-forest/10 px-2.5 py-1 text-xs font-semibold text-forest hover:bg-forest hover:text-white transition"
                           >
-                            <ArrowUpRight className="h-3.5 w-3.5" /> Entrada
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                            Entrada
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenMovimiento(item, 'salida')}
-                            disabled={item.stock_actual <= 0}
-                            className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-30 disabled:cursor-not-allowed"
-                          >
-                            <ArrowDownRight className="h-3.5 w-3.5" /> Salida
-                          </button>
+                          {isAdminUser && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenMovimiento(item, 'salida')}
+                              disabled={item.stock_actual <= 0}
+                              className="inline-flex items-center gap-1 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger hover:text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <ArrowDownRight className="h-3.5 w-3.5" />
+                              Salida
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -672,11 +586,10 @@ export default function InventarioPage() {
 
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${
-                            mov.tipo === 'entrada'
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${mov.tipo === 'entrada'
                               ? 'bg-forest/10 text-forest'
                               : 'bg-red-100 text-red-700'
-                          }`}
+                            }`}
                         >
                           {mov.tipo === 'entrada' ? (
                             <ArrowUpRight className="h-3 w-3" />
@@ -700,9 +613,8 @@ export default function InventarioPage() {
 
                       <td className="px-6 py-4 whitespace-nowrap text-center">
                         <span
-                          className={`font-mono text-sm font-bold ${
-                            mov.tipo === 'entrada' ? 'text-forest' : 'text-red-600'
-                          }`}
+                          className={`font-mono text-sm font-bold ${mov.tipo === 'entrada' ? 'text-forest' : 'text-red-600'
+                            }`}
                         >
                           {mov.tipo === 'entrada' ? `+${mov.cantidad}` : `-${mov.cantidad}`}
                         </span>
@@ -756,7 +668,7 @@ export default function InventarioPage() {
             <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
               Tipo de Movimiento *
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid ${isAdminUser ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
               <button
                 type="button"
                 onClick={() =>
@@ -766,31 +678,31 @@ export default function InventarioPage() {
                     motivo: MOTIVOS_ENTRADA[0],
                   }))
                 }
-                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                  formMovimiento.tipo === 'entrada'
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${formMovimiento.tipo === 'entrada'
                     ? 'bg-forest text-white shadow-sm'
                     : 'border border-line bg-white text-muted hover:bg-sand'
-                }`}
+                  }`}
               >
                 <ArrowUpRight className="h-4 w-4" /> Entrada (+)
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setFormMovimiento((prev) => ({
-                    ...prev,
-                    tipo: 'salida',
-                    motivo: MOTIVOS_SALIDA[0],
-                  }))
-                }
-                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                  formMovimiento.tipo === 'salida'
-                    ? 'bg-danger text-white shadow-sm'
-                    : 'border border-line bg-white text-muted hover:bg-sand'
-                }`}
-              >
-                <ArrowDownRight className="h-4 w-4" /> Salida (-)
-              </button>
+              {isAdminUser && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormMovimiento((prev) => ({
+                      ...prev,
+                      tipo: 'salida',
+                      motivo: MOTIVOS_SALIDA[0],
+                    }))
+                  }
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${formMovimiento.tipo === 'salida'
+                      ? 'bg-danger text-white shadow-sm'
+                      : 'border border-line bg-white text-muted hover:bg-sand'
+                    }`}
+                >
+                  <ArrowDownRight className="h-4 w-4" /> Salida (-)
+                </button>
+              )}
             </div>
           </div>
 
@@ -857,157 +769,6 @@ export default function InventarioPage() {
               loading={savingMovimiento}
             >
               Confirmar Movimiento
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
-        open={modalAsignarOpen}
-        onClose={() => setModalAsignarOpen(false)}
-        title="Asignar Prenda a Sucursal"
-        description="Da de alta un producto del catálogo general en el inventario de una sucursal"
-      >
-        <form onSubmit={handleSaveAsignar} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
-              Prenda del Catálogo *
-            </label>
-            <select
-              value={formAsignar.id_producto}
-              onChange={(e) =>
-                setFormAsignar((prev) => ({ ...prev, id_producto: e.target.value }))
-              }
-              required
-              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
-            >
-              <option value="">Seleccione una prenda...</option>
-              {productos.map((prod) => (
-                <option key={prod.id_producto} value={prod.id_producto}>
-                  {prod.nombre} ({prod.color} - Talla {prod.talla}) [SKU: {prod.sku || 'N/A'}]
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
-              Sucursal Destino *
-            </label>
-            <select
-              value={formAsignar.id_sucursal}
-              onChange={(e) =>
-                setFormAsignar((prev) => ({ ...prev, id_sucursal: e.target.value }))
-              }
-              required
-              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
-            >
-              <option value="">Seleccione sucursal...</option>
-              {sucursales.map((suc) => (
-                <option key={suc.id_sucursal} value={suc.id_sucursal}>
-                  {suc.nombre} ({suc.ciudad || 'Local'})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
-                Stock Mínimo (Alerta)
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={formAsignar.stock_minimo}
-                onChange={(e) =>
-                  setFormAsignar((prev) => ({ ...prev, stock_minimo: e.target.value }))
-                }
-                required
-                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
-              />
-              <p className="mt-1 text-xs text-muted">Avisar si quedan estas piezas o menos</p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
-                Stock Inicial Físico
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={formAsignar.stock_inicial}
-                onChange={(e) =>
-                  setFormAsignar((prev) => ({ ...prev, stock_inicial: e.target.value }))
-                }
-                required
-                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
-              />
-              <p className="mt-1 text-xs text-muted">Piezas disponibles actualmente en tienda</p>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-line">
-            <Button
-              variant="secondary"
-              onClick={() => setModalAsignarOpen(false)}
-              disabled={savingAsignar}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={savingAsignar}
-            >
-              Asignar a Sucursal
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
-        open={modalMinimoOpen}
-        onClose={() => setModalMinimoOpen(false)}
-        title="Ajustar Alerta de Stock Mínimo"
-        description={
-          selectedItemForMinimo
-            ? `${selectedItemForMinimo.producto_nombre} (${selectedItemForMinimo.producto_color} Talla ${selectedItemForMinimo.producto_talla}) en ${selectedItemForMinimo.sucursal_nombre}`
-            : ''
-        }
-      >
-        <form onSubmit={handleSaveMinimo} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
-              Nuevo Stock Mínimo (Piezas)
-            </label>
-            <input
-              type="number"
-              min="0"
-              value={nuevoStockMinimo}
-              onChange={(e) => setNuevoStockMinimo(e.target.value)}
-              required
-              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
-            />
-            <p className="mt-1.5 text-xs text-muted">
-              Cuando las existencias sean menores o iguales a este número, se marcará como alerta de reorden.
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-line">
-            <Button
-              variant="secondary"
-              onClick={() => setModalMinimoOpen(false)}
-              disabled={savingMinimo}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={savingMinimo}
-            >
-              Guardar Stock Mínimo
             </Button>
           </div>
         </form>

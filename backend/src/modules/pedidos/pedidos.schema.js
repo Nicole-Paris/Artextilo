@@ -27,10 +27,9 @@ const optionalText = (max, message) =>
 export const pagoPayloadSchema = z.object({
   monto: z.coerce
     .number({ error: 'El monto es obligatorio' })
-    .int('El monto debe ser un número entero')
     .positive('El monto debe ser mayor a cero'),
-  metodo_pago: z.enum(['efectivo', 'transferencia', 'credito'], {
-    error: 'El método de pago debe ser efectivo, transferencia o crédito',
+  metodo_pago: z.enum(['efectivo', 'transferencia', 'tarjeta', 'credito'], {
+    error: 'El método de pago debe ser efectivo, transferencia, tarjeta o crédito',
   }),
   referencia: optionalText(50, 'La referencia no puede exceder 50 caracteres'),
   concepto_pago: z
@@ -83,7 +82,6 @@ const servicioPayloadSchema = z.object({
     .default(1),
   precio: z.coerce
     .number()
-    .int('El precio del servicio debe ser un número entero')
     .min(0, 'El precio del servicio no puede ser negativo')
     .default(0),
   imagen: optionalText(500000, 'La imagen del servicio es demasiado grande'),
@@ -91,9 +89,12 @@ const servicioPayloadSchema = z.object({
 
 export const pedidoCreatePayloadSchema = z.object({
   id_cliente: z.coerce
-    .number({ error: 'El cliente es obligatorio' })
+    .number()
     .int('El cliente debe ser un ID válido')
-    .positive('El cliente debe ser un ID válido'),
+    .positive('El cliente debe ser un ID válido')
+    .optional()
+    .nullable(),
+  es_venta_directa: z.boolean().optional().default(false),
   id_empleado: z.coerce
     .number({ error: 'El empleado es obligatorio' })
     .int('El empleado debe ser un ID válido')
@@ -123,7 +124,6 @@ export const pedidoCreatePayloadSchema = z.object({
   ),
   costo_envio: z.coerce
     .number()
-    .int('El costo de envío debe ser un número entero')
     .min(0, 'El costo de envío no puede ser negativo')
     .default(0),
   fecha_entrega_prometida: optionalDateTime,
@@ -134,7 +134,6 @@ export const pedidoCreatePayloadSchema = z.object({
     .default('ninguno'),
   descuento_monto: z.coerce
     .number()
-    .int('El descuento debe ser un número entero')
     .min(0, 'El descuento no puede ser negativo')
     .default(0),
   descuento_motivo: optionalText(
@@ -151,6 +150,21 @@ export const pedidoCreatePayloadSchema = z.object({
   productos: z.array(productoPayloadSchema).default([]),
   servicios: z.array(servicioPayloadSchema).default([]),
   pago_inicial: pagoPayloadSchema.optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (!data.es_venta_directa && !data.id_cliente) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['id_cliente'],
+      message: 'El cliente es obligatorio para pedidos',
+    });
+  }
+  if (data.es_venta_directa && (!data.productos || data.productos.length === 0)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['productos'],
+      message: 'La venta en punto de venta debe incluir al menos un producto',
+    });
+  }
 });
 
 export const pedidoEstadoPayloadSchema = z.object({
@@ -180,12 +194,11 @@ export const pedidoCancelPayloadSchema = z.object({
     .nullable(),
   monto_devolucion: z.coerce
     .number()
-    .int('El monto de devolución debe ser un número entero')
     .min(0, 'El monto de devolución no puede ser negativo')
     .default(0),
   metodo_devolucion: z
-    .enum(['efectivo', 'transferencia'], {
-      error: 'El método de devolución debe ser efectivo o transferencia',
+    .enum(['efectivo', 'transferencia', 'tarjeta'], {
+      error: 'El método de devolución debe ser efectivo, transferencia o tarjeta',
     })
     .default('efectivo'),
   id_empleado_autoriza: z.coerce

@@ -2,7 +2,7 @@ import { pool } from '../../config/db.js';
 import { ApiError } from '../../lib/ApiError.js';
 
 const BASE_SELECT = `
-  SELECT id_sucursal, nombre, direccion, codigo_postal, telefono, horario,
+  SELECT id_sucursal, nombre, direccion, ciudad, estado_republica, codigo_postal, telefono, horario, estado,
          created_at, updated_at, deleted_at
   FROM sucursal
 `;
@@ -62,8 +62,16 @@ export async function getSucursalDependencies(id) {
   return countSucursalDependencies(id);
 }
 
-export async function createSucursal(payload) {
-  const { nombre, direccion, codigo_postal, telefono, horario } = payload;
+export async function createSucursal(payload, userId = null) {
+  const {
+    nombre,
+    direccion,
+    ciudad = 'Oaxaca de Juárez',
+    estado_republica = 'Oaxaca',
+    codigo_postal,
+    telefono,
+    horario,
+  } = payload;
 
   const [existing] = await pool.execute(
     'SELECT id_sucursal FROM sucursal WHERE deleted_at IS NULL AND LOWER(nombre) = LOWER(?) LIMIT 1',
@@ -74,17 +82,56 @@ export async function createSucursal(payload) {
     throw ApiError.conflict('Ya existe una sucursal con ese nombre');
   }
 
-  const [result] = await pool.execute(
-    `INSERT INTO sucursal (nombre, direccion, codigo_postal, telefono, horario)
-     VALUES (?, ?, ?, ?, ?)`,
-    [nombre, direccion, codigo_postal, telefono, horario],
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
 
-  return getSucursal(result.insertId);
+    const [result] = await connection.execute(
+      `INSERT INTO sucursal (nombre, direccion, ciudad, estado_republica, codigo_postal, telefono, horario, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        nombre,
+        direccion,
+        ciudad || 'Oaxaca de Juárez',
+        estado_republica || 'Oaxaca',
+        codigo_postal,
+        telefono,
+        horario,
+        userId || null,
+      ],
+    );
+
+    const idSucursal = result.insertId;
+
+    // Inicializar automáticamente el inventario de esta nueva sucursal con todos los productos activos
+    await connection.execute(
+      `INSERT INTO inventario (id_producto, id_sucursal, stock_actual, stock_minimo, created_by)
+       SELECT p.id_producto, ?, 0, 5, ?
+       FROM producto p
+       WHERE p.deleted_at IS NULL AND p.estado = 'activo'`,
+      [idSucursal, userId || null],
+    );
+
+    await connection.commit();
+    return getSucursal(idSucursal);
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
+  }
 }
 
-export async function updateSucursal(id, payload) {
-  const { nombre, direccion, codigo_postal, telefono, horario } = payload;
+export async function updateSucursal(id, payload, userId = null) {
+  const {
+    nombre,
+    direccion,
+    ciudad = 'Oaxaca de Juárez',
+    estado_republica = 'Oaxaca',
+    codigo_postal,
+    telefono,
+    horario,
+  } = payload;
 
   await getSucursal(id);
 
@@ -102,15 +149,25 @@ export async function updateSucursal(id, payload) {
 
   await pool.execute(
     `UPDATE sucursal
-     SET nombre = ?, direccion = ?, codigo_postal = ?, telefono = ?, horario = ?
+     SET nombre = ?, direccion = ?, ciudad = ?, estado_republica = ?, codigo_postal = ?, telefono = ?, horario = ?, updated_by = ?
      WHERE id_sucursal = ?`,
-    [nombre, direccion, codigo_postal, telefono, horario, id],
+    [
+      nombre,
+      direccion,
+      ciudad || 'Oaxaca de Juárez',
+      estado_republica || 'Oaxaca',
+      codigo_postal,
+      telefono,
+      horario,
+      userId || null,
+      id,
+    ],
   );
 
   return getSucursal(id);
 }
 
-export async function archiveSucursal(id) {
+export async function archiveSucursal(id, userId = null) {
   await getSucursal(id);
   const dependencies = await countSucursalDependencies(id);
 
@@ -128,11 +185,11 @@ export async function archiveSucursal(id) {
     );
   }
 
-  await pool.execute('UPDATE sucursal SET deleted_at = NOW() WHERE id_sucursal = ?', [id]);
+  await pool.execute('UPDATE sucursal SET deleted_at = NOW(), deleted_by = ? WHERE id_sucursal = ?', [userId || null, id]);
   return { id_sucursal: id };
 }
 
-export async function restoreSucursal(id) {
+export async function restoreSucursal(id, userId = null) {
   const sucursal = await getSucursal(id, { includeArchived: true });
 
   if (sucursal.deleted_at === null) {
@@ -150,6 +207,6 @@ export async function restoreSucursal(id) {
     );
   }
 
-  await pool.execute('UPDATE sucursal SET deleted_at = NULL WHERE id_sucursal = ?', [id]);
+  await pool.execute('UPDATE sucursal SET deleted_at = NULL, deleted_by = NULL, updated_by = ? WHERE id_sucursal = ?', [userId || null, id]);
   return getSucursal(id);
 }

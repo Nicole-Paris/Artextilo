@@ -1,23 +1,25 @@
-
 import { Router } from 'express';
+import { requireRole } from '../../middlewares/authMiddleware.js';
 
 import {
-  destroy,
+  create,
+  getLogoHandler,
   index,
-  restore,
   show,
-  store,
   update,
+  updateLogoHandler,
 } from './global-values.controller.js';
 
 const router = Router();
 
+// Lectura de logo y valores globales permitida
+router.get('/logo', getLogoHandler);
 router.get('/', index);
-router.post('/', store);
-
-router.post('/:id/restore', restore);
 router.get('/:id', show);
-router.put('/:id', update);
-router.delete('/:id', destroy);
+
+// Modificaciones solo administrador
+router.put('/logo', requireRole('administrador'), updateLogoHandler);
+router.post('/', requireRole('administrador'), create);
+router.put('/:id', requireRole('administrador'), update);
 
 export default router;

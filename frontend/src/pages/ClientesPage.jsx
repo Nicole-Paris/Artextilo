@@ -6,13 +6,11 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Trash2,
   UserRound,
 } from 'lucide-react';
 import { clientesApi } from '../api/clientes.js';
 import Alert from '../components/Alert.jsx';
 import Button from '../components/Button.jsx';
-import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Field, { inputClass } from '../components/Field.jsx';
 import IconButton from '../components/IconButton.jsx';
@@ -31,6 +29,7 @@ const EMPTY_FORM = {
   ciudad: '',
   estado_republica: '',
   codigo_postal: '',
+  es_frecuente: true,
   tiene_credito: false,
   limite_credito: '',
 };
@@ -56,12 +55,13 @@ function formFromCliente(cliente) {
     ciudad: cliente.ciudad ?? '',
     estado_republica: cliente.estado_republica ?? '',
     codigo_postal: cliente.codigo_postal ?? '',
+    es_frecuente: cliente.es_frecuente !== false,
     tiene_credito: Boolean(cliente.tiene_credito),
     limite_credito: cliente.tiene_credito ? String(cliente.limite_credito ?? '') : '',
   };
 }
 
-export function validateForm(form) {
+function validateForm(form) {
   const errors = {};
 
   if (!form.nombre.trim()) {
@@ -76,7 +76,7 @@ export function validateForm(form) {
     errors.apellido_paterno = 'El apellido paterno no puede exceder 45 caracteres';
   }
 
-  if (form.apellido_materno.trim().length > 45) {
+  if (form.apellido_materno && form.apellido_materno.trim().length > 45) {
     errors.apellido_materno = 'El apellido materno no puede exceder 45 caracteres';
   }
 
@@ -141,8 +141,6 @@ export default function ClientesPage() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   const [success, setSuccess] = useState('');
 
   const loadClientes = useCallback(async () => {
@@ -151,7 +149,7 @@ export default function ClientesPage() {
     setError('');
 
     try {
-      const response = await clientesApi.list(debouncedSearch);
+      const response = await clientesApi.list(debouncedSearch, { solo_frecuentes: true });
       if (requestId !== requestIdRef.current) return;
       setClientes(response.data);
     } catch (requestError) {
@@ -224,7 +222,7 @@ export default function ClientesPage() {
       .map((field) => [
         field,
         fieldErrors[field] ??
-          ((touched[field] || submitAttempted) ? validationErrors[field] : undefined),
+        ((touched[field] || submitAttempted) ? validationErrors[field] : undefined),
       ])
       .filter(([, message]) => Boolean(message)),
   );
@@ -259,13 +257,14 @@ export default function ClientesPage() {
       ...form,
       nombre: form.nombre.trim(),
       apellido_paterno: form.apellido_paterno.trim(),
-      apellido_materno: form.apellido_materno.trim(),
+      apellido_materno: form.apellido_materno?.trim() || null,
       telefono: form.telefono.trim(),
       correo: form.correo.trim(),
       direccion: form.direccion.trim(),
       ciudad: form.ciudad.trim(),
       estado_republica: form.estado_republica.trim(),
       codigo_postal: form.codigo_postal.trim(),
+      es_frecuente: Boolean(form.es_frecuente),
       tiene_credito: form.tiene_credito,
       limite_credito: form.tiene_credito ? Number(form.limite_credito) : 0,
     };
@@ -277,9 +276,9 @@ export default function ClientesPage() {
 
       setSuccess(
         response.message ||
-          (editing
-            ? 'Cliente actualizado correctamente'
-            : 'Cliente registrado correctamente'),
+        (editing
+          ? 'Cliente actualizado correctamente'
+          : 'Cliente registrado correctamente'),
       );
       setModalOpen(false);
       await loadClientes();
@@ -317,24 +316,6 @@ export default function ClientesPage() {
     }
   }
 
-  async function handleDelete() {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setError('');
-
-    try {
-      const response = await clientesApi.remove(deleteTarget.id_cliente);
-      setSuccess(response.message || 'Cliente eliminado correctamente');
-      setDeleteTarget(null);
-      await loadClientes();
-    } catch (requestError) {
-      setError(requestError.message);
-      setDeleteTarget(null);
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   const countLabel = `${clientes.length} clientes`;
 
   function renderCreditBadge(cliente) {
@@ -351,7 +332,6 @@ export default function ClientesPage() {
     <div>
       <PageHeader
         title="Clientes"
-        description="Agenda de clientes de Artextilo."
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -476,12 +456,6 @@ export default function ClientesPage() {
                             variant="edit"
                             onClick={() => openEdit(cliente)}
                           />
-                          <IconButton
-                            label={`Eliminar ${fullName(cliente)}`}
-                            icon={Trash2}
-                            variant="archive"
-                            onClick={() => setDeleteTarget(cliente)}
-                          />
                         </div>
                       </td>
                     </tr>
@@ -517,12 +491,6 @@ export default function ClientesPage() {
                       icon={Pencil}
                       variant="edit"
                       onClick={() => openEdit(cliente)}
-                    />
-                    <IconButton
-                      label={`Eliminar ${fullName(cliente)}`}
-                      icon={Trash2}
-                      variant="archive"
-                      onClick={() => setDeleteTarget(cliente)}
                     />
                   </div>
                 </article>
@@ -608,7 +576,7 @@ export default function ClientesPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label="Apellido materno (opcional)"
+              label="Apellido materno"
               htmlFor="cliente-apellido-materno"
               error={visibleFieldErrors.apellido_materno}
             >
@@ -622,6 +590,7 @@ export default function ClientesPage() {
                 className={inputClass(visibleFieldErrors.apellido_materno)}
                 maxLength={45}
                 autoComplete="additional-name"
+                placeholder="Apellido materno"
               />
             </Field>
 
@@ -629,7 +598,6 @@ export default function ClientesPage() {
               label="Teléfono"
               htmlFor="cliente-telefono"
               error={visibleFieldErrors.telefono}
-              hint="Solo dígitos, de 10 a 15."
             >
               <input
                 id="cliente-telefono"
@@ -755,7 +723,28 @@ export default function ClientesPage() {
           </Field>
 
           <fieldset className="space-y-4 rounded-2xl border border-line p-4">
-            <legend className="px-1 text-sm font-semibold text-ink">Crédito</legend>
+            <legend className="px-1 text-sm font-semibold text-ink">Clasificación y Crédito</legend>
+
+            <label
+              htmlFor="cliente-es-frecuente"
+              className="flex cursor-pointer items-center gap-3 text-sm font-medium text-ink"
+            >
+              <input
+                id="cliente-es-frecuente"
+                data-field="es_frecuente"
+                type="checkbox"
+                checked={form.es_frecuente}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    es_frecuente: event.target.checked,
+                  }))
+                }
+                className="h-4 w-4 rounded border-line text-clay accent-clay focus:ring-clay"
+              />
+              Cliente frecuente
+            </label>
+
             <label
               htmlFor="cliente-tiene-credito"
               className="flex cursor-pointer items-center gap-3 text-sm font-medium text-ink"
@@ -827,17 +816,6 @@ export default function ClientesPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        title="Eliminar cliente"
-        message="El cliente dejará de aparecer en la agenda. Sus pedidos anteriores se conservan."
-        confirmLabel="Eliminar"
-        loading={deleting}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
-        onConfirm={handleDelete}
-      />
     </div>
   );
 }

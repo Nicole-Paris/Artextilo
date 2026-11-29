@@ -12,15 +12,12 @@ export default function Field({
   const generatedId = useId();
   const fieldId = htmlFor ?? generatedId;
   const errorId = `${fieldId}-error`;
-  const hintId = `${fieldId}-hint`;
-  const describedBy = [error ? errorId : null, hint && !error ? hintId : null]
-    .filter(Boolean)
-    .join(' ');
+  const describedBy = error ? errorId : undefined;
 
   const child = Children.only(children);
   const control = cloneElement(child, {
     'aria-invalid': error ? 'true' : undefined,
-    'aria-describedby': describedBy || undefined,
+    'aria-describedby': describedBy,
   });
 
   return (
@@ -29,11 +26,6 @@ export default function Field({
         {label}
       </label>
       {control}
-      {hint && !error && (
-        <p id={hintId} className="text-xs leading-5 text-muted">
-          {hint}
-        </p>
-      )}
       {error && (
         <p id={errorId} className="text-xs font-semibold leading-5 text-danger" aria-live="polite">
           {error}

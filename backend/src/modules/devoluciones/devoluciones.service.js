@@ -5,7 +5,7 @@ const DEVOLUCION_FIELDS = `
     d.id_devolucion,
     d.id_pedido,
     CONCAT('P-', LPAD(p.id_pedido, 4, '0')) AS folio,
-    CONCAT_WS(' ', c.nombre, c.apellido_paterno, c.apellido_materno) AS cliente_nombre,
+    CONCAT_WS(' ', c.nombre, c.apellido_paterno) AS cliente_nombre,
     s.nombre AS sucursal_nombre,
     d.monto,
     d.metodo,
@@ -13,7 +13,7 @@ const DEVOLUCION_FIELDS = `
     d.fecha_hora,
     d.id_corte_caja,
     d.id_empleado_autoriza,
-    CONCAT_WS(' ', ea.nombre, ea.apellido_paterno, ea.apellido_materno)
+    CONCAT_WS(' ', ea.nombre, ea.apellido_paterno)
       AS empleado_autoriza_nombre
 `;
 
@@ -114,9 +114,10 @@ async function getTotalesPedido(connection, idPedido) {
 
 async function getEmpleadoActivoEnSucursal(connection, idEmpleado, idSucursal, rol) {
   const [rows] = await connection.execute(
-    `SELECT id_empleado, id_sucursal, estado
-     FROM empleado
-     WHERE id_empleado = ? AND deleted_at IS NULL
+    `SELECT e.id_empleado, e.id_sucursal, e.estado, r.nombre AS rol
+     FROM empleado e
+     INNER JOIN rol r ON r.id_rol = e.id_rol
+     WHERE e.id_empleado = ? AND e.deleted_at IS NULL
      LIMIT 1`,
     [idEmpleado],
   );
@@ -125,11 +126,17 @@ async function getEmpleadoActivoEnSucursal(connection, idEmpleado, idSucursal, r
     throw ApiError.badRequest(`El empleado que ${rol} debe existir y estar activo`);
   }
 
-  if (Number(rows[0].id_sucursal) !== Number(idSucursal)) {
+  const rolNombre = String(rows[0].rol || '').trim().toLowerCase();
+  const isAdminOrSupervisor = ['administrador', 'supervisor', 'gerente'].includes(rolNombre);
+
+  // Administradores, supervisores y gerentes tienen autorización transversal entre sucursales
+  if (!isAdminOrSupervisor && Number(rows[0].id_sucursal) !== Number(idSucursal)) {
     throw ApiError.badRequest(
       `El empleado que ${rol} debe pertenecer a la sucursal del pedido`,
     );
   }
+
+  return rows[0];
 }
 
 export async function listDevoluciones({ search, metodo, id_sucursal, desde, hasta }) {
@@ -195,6 +202,11 @@ export async function getResumenDevolucionPedido(idPedido) {
   if (rows.length === 0) {
     throw ApiError.notFound('Pedido no encontrado');
   }
+  if (rows[0].estado !== 'pendiente') {
+    throw ApiError.conflict(
+      'Solo se pueden registrar devoluciones para pedidos en estado pendiente.',
+    );
+  }
 
   const totalPagado = Number(rows[0].total_pagado);
   const totalDevuelto = Number(rows[0].total_devuelto);
@@ -209,14 +221,14 @@ export async function getResumenDevolucionPedido(idPedido) {
   };
 }
 
-export async function createDevolucion(payload) {
+export async function createDevolucion(payload, userId = null) {
   const connection = await pool.getConnection();
 
   try {
     await connection.beginTransaction();
 
     const [pedidos] = await connection.execute(
-      `SELECT id_pedido, id_sucursal
+      `SELECT id_pedido, id_sucursal, estado
        FROM pedido
        WHERE id_pedido = ? AND deleted_at IS NULL
        FOR UPDATE`,
@@ -228,6 +240,12 @@ export async function createDevolucion(payload) {
     }
 
     const pedido = pedidos[0];
+    if (pedido.estado !== 'pendiente') {
+      throw ApiError.conflict(
+        'Solo se pueden registrar devoluciones para pedidos en estado pendiente.',
+      );
+    }
+
     const totales = await getTotalesPedido(connection, payload.id_pedido);
     const totalPagado = totales.total_pagado;
     const totalDevuelto = totales.total_devuelto;
@@ -298,7 +316,7 @@ export async function createDevolucion(payload) {
         payload.monto,
         payload.metodo,
         payload.motivo,
-        payload.id_empleado_autoriza,
+        userId || payload.id_empleado_autoriza,
       ],
     );
 

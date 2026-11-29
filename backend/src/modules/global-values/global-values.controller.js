@@ -1,15 +1,14 @@
-
 import {
   globalValueIdSchema,
   globalValuePayloadSchema,
 } from './global-values.schema.js';
 
 import {
-  archiveGlobalValue,
   createGlobalValue,
   getGlobalValue,
+  getLogo,
   listGlobalValues,
-  restoreGlobalValue,
+  setLogo,
   updateGlobalValue,
 } from './global-values.service.js';
 
@@ -20,9 +19,7 @@ export async function index(req, res) {
   const tipo =
     typeof req.query.tipo === 'string' ? req.query.tipo.trim() : '';
 
-  const archived = req.query.archived === 'true';
-
-  const values = await listGlobalValues({ search, tipo, archived });
+  const values = await listGlobalValues({ search, tipo });
 
   res.json({
     success: true,
@@ -40,13 +37,9 @@ export async function show(req, res) {
   });
 }
 
-export async function store(req, res) {
+export async function create(req, res) {
   const payload = globalValuePayloadSchema.parse(req.body);
-
-  const value = await createGlobalValue(
-    payload,
-    req.user?.id_empleado,
-  );
+  const value = await createGlobalValue(payload, req.user?.id_empleado);
 
   res.status(201).json({
     success: true,
@@ -72,28 +65,28 @@ export async function update(req, res) {
   });
 }
 
-export async function destroy(req, res) {
-  const id = globalValueIdSchema.parse(req.params.id);
-
-  await archiveGlobalValue(id, req.user?.id_empleado);
-
+export async function getLogoHandler(req, res) {
+  const logo = await getLogo();
   res.json({
     success: true,
-    message: 'Valor global eliminado correctamente',
+    data: { logo },
   });
 }
 
-export async function restore(req, res) {
-  const id = globalValueIdSchema.parse(req.params.id);
+export async function updateLogoHandler(req, res) {
+  const { logo } = req.body || {};
+  if (!logo || typeof logo !== 'string') {
+    return res.status(400).json({
+      success: false,
+      message: 'Se requiere una imagen de logotipo válida.',
+    });
+  }
 
-  const value = await restoreGlobalValue(
-    id,
-    req.user?.id_empleado,
-  );
-
+  const saved = await setLogo(logo, req.user?.id_empleado);
   res.json({
     success: true,
-    data: value,
-    message: 'Valor global restaurado correctamente',
+    data: { logo: saved },
+    message: 'Logotipo actualizado correctamente',
   });
 }
+

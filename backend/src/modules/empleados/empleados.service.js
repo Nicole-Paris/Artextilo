@@ -34,6 +34,40 @@ async function ensureCorreoAvailable(correo, excludeId = null) {
   }
 }
 
+async function resolveSucursal(id_sucursal) {
+  if (id_sucursal) {
+    const [sucursales] = await pool.execute(
+      `SELECT id_sucursal
+       FROM sucursal
+       WHERE id_sucursal = ? AND deleted_at IS NULL AND estado = 'activa'
+       LIMIT 1`,
+      [id_sucursal],
+    );
+    if (sucursales.length === 0) {
+      throw ApiError.badRequest(
+        'La sucursal seleccionada no existe, está archivada o inactiva',
+      );
+    }
+    return Number(id_sucursal);
+  }
+
+  // La interfaz ya no solicita sucursal: se asigna la primera sucursal activa.
+  // Cuando el negocio opere varias sucursales, este campo deberá volver al formulario.
+  const [sucursales] = await pool.execute(
+    `SELECT id_sucursal
+     FROM sucursal
+     WHERE deleted_at IS NULL AND estado = 'activa'
+     ORDER BY id_sucursal ASC
+     LIMIT 1`,
+  );
+  if (sucursales.length === 0) {
+    throw ApiError.badRequest(
+      'No hay una sucursal activa para asignar al empleado',
+    );
+  }
+  return Number(sucursales[0].id_sucursal);
+}
+
 async function validateReferences(id_rol, id_sucursal) {
   const [roles] = await pool.execute(
     'SELECT id_rol FROM rol WHERE id_rol = ? AND deleted_at IS NULL LIMIT 1',
@@ -43,16 +77,7 @@ async function validateReferences(id_rol, id_sucursal) {
     throw ApiError.badRequest('El rol seleccionado no existe o está archivado');
   }
 
-  const [sucursales] = await pool.execute(
-    `SELECT id_sucursal
-     FROM sucursal
-     WHERE id_sucursal = ? AND deleted_at IS NULL AND estado = 'activa'
-     LIMIT 1`,
-    [id_sucursal],
-  );
-  if (sucursales.length === 0) {
-    throw ApiError.badRequest('La sucursal seleccionada no existe, está archivada o inactiva');
-  }
+  return resolveSucursal(id_sucursal);
 }
 
 export async function listEmpleados({ search = '' } = {}) {
@@ -92,7 +117,7 @@ export async function getEmpleado(id, { includeArchived = false } = {}) {
   return rows[0];
 }
 
-export async function createEmpleado(payload) {
+export async function createEmpleado(payload, userId = null) {
   const {
     nombre,
     apellido_paterno,
@@ -107,32 +132,33 @@ export async function createEmpleado(payload) {
   } = payload;
 
   await ensureCorreoAvailable(correo);
-  await validateReferences(id_rol, id_sucursal);
+  const idSucursalFinal = await validateReferences(id_rol, id_sucursal);
 
   const hashedPassword = await bcrypt.hash(contrasena, 10);
   const [result] = await pool.execute(
     `INSERT INTO empleado (
        nombre, apellido_paterno, apellido_materno, correo, telefono,
-       contrasena, horario_entrada, horario_salida, id_rol, id_sucursal, estado
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activo')`,
+       contrasena, horario_entrada, horario_salida, id_rol, id_sucursal, estado, created_by
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activo', ?)`,
     [
       nombre,
       apellido_paterno,
-      apellido_materno,
+      apellido_materno ?? '',
       correo,
       telefono,
       hashedPassword,
       `${horario_entrada}:00`,
       `${horario_salida}:00`,
       id_rol,
-      id_sucursal,
+      idSucursalFinal,
+      userId || null,
     ],
   );
 
   return getEmpleado(result.insertId);
 }
 
-export async function updateEmpleado(id, payload) {
+export async function updateEmpleado(id, payload, userId = null) {
   const current = await getEmpleado(id);
   const {
     nombre,
@@ -148,7 +174,11 @@ export async function updateEmpleado(id, payload) {
   } = payload;
 
   await ensureCorreoAvailable(correo, id);
-  await validateReferences(id_rol, id_sucursal);
+
+  if (id_sucursal && Number(id_sucursal) !== Number(current.id_sucursal)) {
+    throw ApiError.forbidden('No está permitido transferir o reasignar empleados entre sucursales');
+  }
+  const idSucursalFinal = current.id_sucursal;
 
   const horarioEntradaFinal = horario_entrada ?? current.horario_entrada;
   const horarioSalidaFinal = horario_salida ?? current.horario_salida;
@@ -162,11 +192,11 @@ export async function updateEmpleado(id, payload) {
   const params = [
     nombre,
     apellido_paterno,
-    apellido_materno,
+    apellido_materno ?? '',
     correo,
     telefono,
     id_rol,
-    id_sucursal,
+    idSucursalFinal,
   ];
   let scheduleUpdate = '';
   if (horario_entrada !== undefined) {
@@ -184,11 +214,12 @@ export async function updateEmpleado(id, payload) {
     params.push(await bcrypt.hash(contrasena, 10));
   }
 
+  params.push(userId || null);
   params.push(id);
   await pool.execute(
     `UPDATE empleado
      SET nombre = ?, apellido_paterno = ?, apellido_materno = ?, correo = ?,
-         telefono = ?, id_rol = ?, id_sucursal = ?${scheduleUpdate}${passwordUpdate}
+         telefono = ?, id_rol = ?, id_sucursal = ?${scheduleUpdate}${passwordUpdate}, updated_by = ?
      WHERE id_empleado = ?`,
     params,
   );
@@ -196,24 +227,28 @@ export async function updateEmpleado(id, payload) {
   return getEmpleado(id);
 }
 
-export async function updateEstadoEmpleado(id, estado) {
+export async function updateEstadoEmpleado(id, estado, userId = null) {
   await getEmpleado(id);
-  await pool.execute('UPDATE empleado SET estado = ? WHERE id_empleado = ?', [estado, id]);
+  await pool.execute('UPDATE empleado SET estado = ?, updated_by = ? WHERE id_empleado = ?', [estado, userId || null, id]);
   return getEmpleado(id);
 }
 
-export async function archiveEmpleado(id) {
+export async function updateSucursalEmpleado() {
+  throw ApiError.forbidden('No está permitido transferir o reasignar empleados entre sucursales');
+}
+
+export async function archiveEmpleado(id, userId = null) {
   await getEmpleado(id);
   await pool.execute(
     `UPDATE empleado
-     SET deleted_at = NOW(), estado = 'inactivo'
+     SET deleted_at = NOW(), deleted_by = ?, estado = 'inactivo'
      WHERE id_empleado = ?`,
-    [id],
+    [userId || null, id],
   );
   return { id_empleado: id };
 }
 
-export async function restoreEmpleado(id) {
+export async function restoreEmpleado(id, userId = null) {
   const empleado = await getEmpleado(id, { includeArchived: true });
 
   if (empleado.deleted_at === null) {
@@ -222,9 +257,9 @@ export async function restoreEmpleado(id) {
 
   await pool.execute(
     `UPDATE empleado
-     SET deleted_at = NULL, estado = 'activo'
+     SET deleted_at = NULL, deleted_by = NULL, updated_by = ?, estado = 'activo'
      WHERE id_empleado = ?`,
-    [id],
+    [userId || null, id],
   );
   return getEmpleado(id);
 }

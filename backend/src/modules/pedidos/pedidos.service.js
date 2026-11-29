@@ -7,6 +7,7 @@ const BASE_PEDIDO_SELECT = `
     p.id_cliente,
     p.id_empleado,
     p.id_sucursal,
+    p.es_venta_directa,
     p.fecha_pedido,
     p.fecha_entrega_prometida,
     p.fecha_entrega_real,
@@ -36,10 +37,11 @@ const BASE_PEDIDO_SELECT = `
     p.created_at,
     p.updated_at,
     CONCAT('P-', LPAD(p.id_pedido, 4, '0')) AS folio,
-    CONCAT_WS(' ', c.nombre, c.apellido_paterno, c.apellido_materno) AS cliente_nombre,
+    CONCAT_WS(' ', c.nombre, c.apellido_paterno) AS cliente_nombre,
     c.telefono AS cliente_telefono,
     c.correo AS cliente_correo,
-    CONCAT_WS(' ', e.nombre, e.apellido_paterno, e.apellido_materno) AS empleado_nombre,
+    CONCAT_WS(' ', e.nombre, e.apellido_paterno) AS empleado_nombre,
+    CONCAT_WS(' ', ee.nombre, ee.apellido_paterno) AS empleado_entrega_nombre,
     s.nombre AS sucursal_nombre,
     COALESCE((
       SELECT SUM(pg.monto)
@@ -49,6 +51,7 @@ const BASE_PEDIDO_SELECT = `
   FROM pedido p
   INNER JOIN cliente c ON c.id_cliente = p.id_cliente
   INNER JOIN empleado e ON e.id_empleado = p.id_empleado
+  LEFT JOIN empleado ee ON ee.id_empleado = p.id_empleado_entrega
   INNER JOIN sucursal s ON s.id_sucursal = p.id_sucursal
 `;
 
@@ -104,6 +107,36 @@ function mergeProductos(productos = []) {
   return [...merged.values()];
 }
 
+async function getOrCreatePublicoGeneral(connection) {
+  const [rows] = await connection.execute(
+    `SELECT id_cliente, nombre, apellido_paterno, apellido_materno, telefono,
+            tiene_credito, limite_credito
+     FROM cliente
+     WHERE nombre = 'Público' AND apellido_paterno = 'en General' AND deleted_at IS NULL
+     LIMIT 1`,
+  );
+  if (rows.length > 0) return rows[0];
+
+  const [insertResult] = await connection.execute(
+    `INSERT INTO cliente (
+       nombre, apellido_paterno, apellido_materno, telefono, correo, direccion,
+       ciudad, estado_republica, codigo_postal, es_frecuente, tiene_credito, limite_credito
+     ) VALUES (
+       'Público', 'en General', '', '0000000000', NULL, 'Venta mostrador',
+       'Oaxaca', 'Oaxaca', '68000', 0, 0, 0
+     )`,
+  );
+  return {
+    id_cliente: insertResult.insertId,
+    nombre: 'Público',
+    apellido_paterno: 'en General',
+    apellido_materno: '',
+    telefono: '0000000000',
+    tiene_credito: 0,
+    limite_credito: 0,
+  };
+}
+
 async function getClienteActivo(connection, id_cliente) {
   const [rows] = await connection.execute(
     `SELECT id_cliente, nombre, apellido_paterno, apellido_materno, telefono,
@@ -123,9 +156,10 @@ async function getClienteActivo(connection, id_cliente) {
 
 async function getEmpleadoActivo(connection, id_empleado) {
   const [rows] = await connection.execute(
-    `SELECT id_empleado, id_sucursal, estado
-     FROM empleado
-     WHERE id_empleado = ? AND deleted_at IS NULL
+    `SELECT e.id_empleado, e.id_sucursal, e.estado, r.nombre AS rol
+     FROM empleado e
+     INNER JOIN rol r ON r.id_rol = e.id_rol
+     WHERE e.id_empleado = ? AND e.deleted_at IS NULL
      LIMIT 1`,
     [id_empleado],
   );
@@ -186,7 +220,8 @@ async function findOpenCorteId(connection, id_empleado) {
     [id_empleado],
   );
 
-  return rows[0]?.id_corte_caja ?? null;
+  if (rows.length > 0) return rows[0].id_corte_caja;
+  return null;
 }
 
 async function getOpenCorteId(connection, id_empleado) {
@@ -194,7 +229,7 @@ async function getOpenCorteId(connection, id_empleado) {
 
   if (!idCorteCaja) {
     throw ApiError.conflict(
-      'El empleado no tiene una caja abierta. Abre una caja antes de registrar el pago.',
+      'El empleado no tiene un turno de caja abierto asignado. Debe esperar a que un supervisor o administrador le asigne y abra una caja.',
     );
   }
 
@@ -233,10 +268,8 @@ async function getSaldoCreditoCliente(connection, id_cliente) {
 }
 
 async function validarProductoParaPedido(connection, id_producto, cantidad, id_sucursal) {
-  const [rows] = await connection.execute(
+  const [productoRows] = await connection.execute(
     `SELECT
-       i.id_inventario,
-       i.stock_actual,
        p.id_producto,
        p.nombre,
        p.sku,
@@ -244,47 +277,62 @@ async function validarProductoParaPedido(connection, id_producto, cantidad, id_s
        p.talla,
        p.precio_unitario,
        p.estado
+     FROM producto p
+     WHERE p.id_producto = ?
+       AND p.deleted_at IS NULL
+     LIMIT 1`,
+    [id_producto],
+  );
+
+  if (productoRows.length === 0) {
+    throw ApiError.badRequest('El producto seleccionado no existe o fue eliminado');
+  }
+
+  const producto = productoRows[0];
+  if (producto.estado !== 'activo') {
+    throw ApiError.badRequest(`El producto ${producto.nombre} está inactivo`);
+  }
+
+  // Buscar si existe en inventario en la sucursal seleccionada
+  const [invRows] = await connection.execute(
+    `SELECT
+       i.id_inventario,
+       i.stock_actual
      FROM inventario i
-     INNER JOIN producto p ON p.id_producto = i.id_producto
      WHERE i.id_producto = ?
        AND i.id_sucursal = ?
        AND i.deleted_at IS NULL
-       AND p.deleted_at IS NULL
      LIMIT 1
      FOR UPDATE`,
     [id_producto, id_sucursal],
   );
 
-  if (rows.length === 0) {
-    throw ApiError.badRequest(
-      'El producto no tiene inventario asignado en la sucursal seleccionada',
-    );
+  let idInventario = null;
+  let stockActual = 0;
+  let cantidadADescontar = 0;
+
+  if (invRows.length > 0) {
+    idInventario = invRows[0].id_inventario;
+    stockActual = Number(invRows[0].stock_actual);
+    // Si la prenda está en inventario con stock disponible, descontamos hasta lo disponible
+    if (stockActual > 0) {
+      cantidadADescontar = Math.min(stockActual, cantidad);
+    }
   }
 
-  const inventario = rows[0];
-  if (inventario.estado !== 'activo') {
-    throw ApiError.badRequest(`El producto ${inventario.nombre} está inactivo`);
-  }
-
-  const stock = Number(inventario.stock_actual);
-  if (stock < cantidad) {
-    throw ApiError.badRequest(
-      `Stock insuficiente para ${inventario.nombre}. Disponible: ${stock}, solicitado: ${cantidad}`,
-    );
-  }
-
-  const precioUnitario = Number(inventario.precio_unitario);
+  const precioUnitario = Number(producto.precio_unitario);
   return {
-    id_inventario: inventario.id_inventario,
-    id_producto: inventario.id_producto,
+    id_inventario: idInventario,
+    cantidad_a_descontar: cantidadADescontar,
+    id_producto: producto.id_producto,
     cantidad,
     precio_unitario: precioUnitario,
     subtotal: precioUnitario * cantidad,
-    producto_nombre: inventario.nombre,
-    producto_sku: inventario.sku,
-    producto_color: inventario.color,
-    producto_talla: inventario.talla,
-    stock_actual: stock,
+    producto_nombre: producto.nombre,
+    producto_sku: producto.sku,
+    producto_color: producto.color,
+    producto_talla: producto.talla,
+    stock_actual: stockActual,
   };
 }
 
@@ -294,11 +342,17 @@ export async function listPedidos({
   estado_pago = null,
   id_sucursal = null,
   id_cliente = null,
+  es_venta_directa = null,
   limit = 100,
   offset = 0,
 } = {}) {
   const params = [];
   let sql = `${BASE_PEDIDO_SELECT} WHERE p.deleted_at IS NULL`;
+
+  if (es_venta_directa !== null && es_venta_directa !== undefined && es_venta_directa !== '') {
+    sql += ' AND p.es_venta_directa = ?';
+    params.push(Number(es_venta_directa));
+  }
 
   if (estado) {
     sql += ' AND p.estado = ?';
@@ -400,7 +454,7 @@ export async function getPedido(id) {
        pg.metodo_pago,
        pg.concepto_pago,
        pg.referencia,
-       CONCAT_WS(' ', e.nombre, e.apellido_paterno, e.apellido_materno) AS empleado_nombre,
+       CONCAT_WS(' ', e.nombre, e.apellido_paterno) AS empleado_nombre,
        cc.fecha_apertura AS corte_fecha_apertura,
        cc.estado AS corte_estado
      FROM pago pg
@@ -421,7 +475,7 @@ export async function getPedido(id) {
        d.metodo,
        d.motivo,
        d.fecha_hora,
-       CONCAT_WS(' ', e.nombre, e.apellido_paterno, e.apellido_materno) AS autoriza_nombre
+       CONCAT_WS(' ', e.nombre, e.apellido_paterno) AS autoriza_nombre
      FROM devolucion d
      INNER JOIN empleado e ON e.id_empleado = d.id_empleado_autoriza
      WHERE d.id_pedido = ? AND d.deleted_at IS NULL
@@ -455,6 +509,7 @@ export async function createPedido(payload, userId = null) {
     id_cliente,
     id_empleado,
     id_sucursal,
+    es_venta_directa = false,
     origen = 'presencial',
     condicion_pago = 'contado',
     forma_entrega = 'en_local',
@@ -476,7 +531,14 @@ export async function createPedido(payload, userId = null) {
   try {
     await connection.beginTransaction();
 
-    const cliente = await getClienteActivo(connection, id_cliente);
+    let cliente = null;
+    let idClienteFinal = id_cliente;
+    if (!idClienteFinal) {
+      cliente = await getOrCreatePublicoGeneral(connection);
+      idClienteFinal = cliente.id_cliente;
+    } else {
+      cliente = await getClienteActivo(connection, idClienteFinal);
+    }
     const empleado = await getEmpleadoActivo(connection, id_empleado);
     await getSucursalActiva(connection, id_sucursal);
 
@@ -489,6 +551,10 @@ export async function createPedido(payload, userId = null) {
     const productosNormalizados = mergeProductos(productos);
     if (productosNormalizados.length === 0 && servicios.length === 0) {
       throw ApiError.badRequest('El pedido debe incluir al menos un producto o servicio');
+    }
+
+    if (es_venta_directa && productosNormalizados.length === 0) {
+      throw ApiError.badRequest('La venta en punto de venta debe incluir al menos un producto');
     }
 
     const detalles = [];
@@ -516,6 +582,10 @@ export async function createPedido(payload, userId = null) {
       imagen: servicio.imagen || null,
     }));
 
+    if (es_venta_directa && serviciosNormalizados.length > 0) {
+      throw ApiError.badRequest('El punto de venta no admite servicios diferidos');
+    }
+
     const subtotalServicios = serviciosNormalizados.reduce(
       (total, servicio) => total + servicio.cantidad * servicio.precio,
       0,
@@ -539,7 +609,8 @@ export async function createPedido(payload, userId = null) {
         descuentoFinal = Math.round((subtotal * porcentaje) / 100);
       }
     } else if (descuento_tipo === 'manual') {
-      if (!id_descuento_autoriza) {
+      const idAutorizaFinal = id_descuento_autoriza || id_empleado;
+      if (!idAutorizaFinal) {
         throw ApiError.badRequest(
           'El descuento manual requiere indicar al empleado que lo autoriza',
         );
@@ -548,8 +619,9 @@ export async function createPedido(payload, userId = null) {
         throw ApiError.badRequest('El descuento manual requiere un motivo');
       }
 
-      await getEmpleadoActivo(connection, id_descuento_autoriza);
+      await getEmpleadoActivo(connection, idAutorizaFinal);
       descuentoFinal = Number(descuento_monto);
+      id_descuento_autoriza = idAutorizaFinal;
     }
 
     if (descuentoFinal > subtotal) {
@@ -573,14 +645,32 @@ export async function createPedido(payload, userId = null) {
       'anticipo_porcentaje',
       50,
     );
-    const anticipoRequerido = Math.ceil((total * anticipoPorcentaje) / 100);
+    const anticipoRequerido = es_venta_directa ? total : Math.ceil((total * anticipoPorcentaje) / 100);
+    const montoInicial = Number(pago_inicial?.monto || 0);
+
+    if (total > 0 && !(montoInicial > 0)) {
+      throw ApiError.badRequest(
+        es_venta_directa
+          ? 'La venta en punto de venta requiere cobro inmediato.'
+          : 'El anticipo es obligatorio para crear el pedido.',
+      );
+    }
+
+    if (es_venta_directa && montoInicial < total) {
+      throw ApiError.badRequest(
+        `La venta en punto de venta debe ser liquidada al 100%. Monto requerido: ${total}.`,
+      );
+    }
 
     if (condicion_pago === 'credito') {
+      if (es_venta_directa) {
+        throw ApiError.badRequest('Las ventas directas en mostrador no admiten crédito.');
+      }
       if (!cliente.tiene_credito) {
         throw ApiError.badRequest('El cliente no tiene crédito habilitado');
       }
 
-      const saldoActual = await getSaldoCreditoCliente(connection, id_cliente);
+      const saldoActual = await getSaldoCreditoCliente(connection, idClienteFinal);
       const limiteCredito = Number(cliente.limite_credito);
       if (saldoActual + total > limiteCredito) {
         throw ApiError.badRequest(
@@ -594,7 +684,10 @@ export async function createPedido(payload, userId = null) {
          id_cliente,
          id_empleado,
          id_sucursal,
+         es_venta_directa,
          fecha_entrega_prometida,
+         fecha_entrega_real,
+         id_empleado_entrega,
          origen,
          condicion_pago,
          forma_entrega,
@@ -614,12 +707,15 @@ export async function createPedido(payload, userId = null) {
          estado,
          observaciones,
          created_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', 'pendiente', ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
       [
-        id_cliente,
+        idClienteFinal,
         id_empleado,
         id_sucursal,
-        fecha_entrega_prometida,
+        es_venta_directa ? 1 : 0,
+        es_venta_directa ? new Date() : fecha_entrega_prometida,
+        es_venta_directa ? new Date() : null,
+        es_venta_directa ? id_empleado : null,
         origen,
         condicion_pago,
         forma_entrega,
@@ -635,6 +731,7 @@ export async function createPedido(payload, userId = null) {
         id_descuento_autoriza || null,
         total,
         anticipoRequerido,
+        es_venta_directa ? 'entregado' : 'pendiente',
         observaciones,
         userId || id_empleado,
       ],
@@ -662,32 +759,35 @@ export async function createPedido(payload, userId = null) {
         ],
       );
 
-      await connection.execute(
-        `UPDATE inventario
-         SET stock_actual = stock_actual - ?, updated_by = ?
-         WHERE id_inventario = ?`,
-        [detalle.cantidad, userId || id_empleado, detalle.id_inventario],
-      );
+      // Restar del inventario únicamente si está en inventario y hay piezas a descontar
+      if (detalle.id_inventario && detalle.cantidad_a_descontar > 0) {
+        await connection.execute(
+          `UPDATE inventario
+           SET stock_actual = stock_actual - ?, updated_by = ?
+           WHERE id_inventario = ?`,
+          [detalle.cantidad_a_descontar, userId || id_empleado, detalle.id_inventario],
+        );
 
-      await connection.execute(
-        `INSERT INTO movimiento_inventario (
-           id_inventario,
-           id_pedido,
-           id_detalle_pedido,
-           cantidad,
-           tipo,
-           motivo,
-           created_by
-         ) VALUES (?, ?, ?, ?, 'salida', ?, ?)`,
-        [
-          detalle.id_inventario,
-          idPedido,
-          detalleResult.insertId,
-          detalle.cantidad,
-          'Salida por venta de pedido',
-          userId || id_empleado,
-        ],
-      );
+        await connection.execute(
+          `INSERT INTO movimiento_inventario (
+             id_inventario,
+             id_pedido,
+             id_detalle_pedido,
+             cantidad,
+             tipo,
+             motivo,
+             created_by
+           ) VALUES (?, ?, ?, ?, 'salida', ?, ?)`,
+          [
+            detalle.id_inventario,
+            idPedido,
+            detalleResult.insertId,
+            detalle.cantidad_a_descontar,
+            es_venta_directa ? 'Salida por venta en punto de venta' : 'Salida por venta de pedido',
+            userId || id_empleado,
+          ],
+        );
+      }
     }
 
     for (const servicio of serviciosNormalizados) {
@@ -714,7 +814,6 @@ export async function createPedido(payload, userId = null) {
     }
 
     let totalPagado = 0;
-    const montoInicial = Number(pago_inicial?.monto || 0);
 
     if (montoInicial > 0) {
       if (pago_inicial.metodo_pago === 'credito' && condicion_pago !== 'credito') {
@@ -723,7 +822,7 @@ export async function createPedido(payload, userId = null) {
 
       if (montoInicial < anticipoRequerido && montoInicial < total) {
         throw ApiError.badRequest(
-          `El anticipo mínimo es ${anticipoRequerido}. Si no vas a cobrar ahora, deja el monto en 0 y regístralo después en Pagos.`,
+          `El anticipo mínimo es ${anticipoRequerido}.`,
         );
       }
 
@@ -741,7 +840,11 @@ export async function createPedido(payload, userId = null) {
       }
 
       const idCorteCaja = await getOpenCorteId(connection, idEmpleadoPago);
-      const concepto = montoInicial >= total ? 'liquidacion' : 'anticipo';
+      const concepto = es_venta_directa
+        ? 'liquidacion'
+        : montoInicial >= total
+          ? 'liquidacion'
+          : 'anticipo';
 
       await connection.execute(
         `INSERT INTO pago (
@@ -856,10 +959,10 @@ export async function addPago(id, payload, userId = null) {
       }
     }
 
-    const idEmpleadoPago = Number(payload.id_empleado || pedido.id_empleado);
+    const idEmpleadoPago = Number(payload.id_empleado || userId || pedido.id_empleado);
     const empleadoPago = await getEmpleadoActivo(connection, idEmpleadoPago);
 
-    if (Number(empleadoPago.id_sucursal) !== Number(pedido.id_sucursal)) {
+    if (empleadoPago.rol !== 'administrador' && Number(empleadoPago.id_sucursal) !== Number(pedido.id_sucursal)) {
       throw ApiError.badRequest(
         'El empleado que recibe el pago no pertenece a la sucursal del pedido',
       );
@@ -931,27 +1034,30 @@ export async function changeEstado(id, payload, userId = null) {
       throw ApiError.conflict('No se puede cambiar el estado de un pedido cancelado');
     }
 
-    const siguienteEstado = {
-      pendiente: 'en_proceso',
-      en_proceso: 'terminado',
-      terminado: 'entregado',
-    }[pedido.estado];
+    const allowedTransitions = {
+      pendiente: ['en_proceso', 'terminado', 'entregado'],
+      en_proceso: ['terminado', 'entregado'],
+      terminado: ['entregado'],
+    };
 
-    if (siguienteEstado !== payload.estado) {
+    const validos = allowedTransitions[pedido.estado] || [];
+    if (!validos.includes(payload.estado)) {
       throw ApiError.badRequest(
-        `No se puede pasar de "${pedido.estado}" a "${payload.estado}". El siguiente estado permitido es "${siguienteEstado ?? 'ninguno'}".`,
+        `No se puede pasar de "${pedido.estado}" a "${payload.estado}". Los estados permitidos son: ${validos.join(', ') || 'ninguno'}.`,
       );
     }
 
-    if (payload.estado === 'en_proceso') {
+    if (['en_proceso', 'terminado'].includes(payload.estado) && pedido.estado === 'pendiente') {
       const totalPagado = await getTotalPagado(connection, id);
       if (totalPagado < Number(pedido.anticipo_requerido)) {
         const anticipoRequerido = Number(pedido.anticipo_requerido).toLocaleString('es-MX');
         throw ApiError.conflict(
-          `El pedido necesita cubrir al menos el anticipo requerido ($${anticipoRequerido}) para pasar a en proceso`,
+          `El pedido necesita cubrir al menos el anticipo requerido ($${anticipoRequerido}) para pasar a ${payload.estado.replace('_', ' ')}`,
         );
       }
     }
+
+    const idEmpleadoEntregaFinal = payload.id_empleado_entrega || userId || pedido.id_empleado;
 
     if (payload.estado === 'entregado') {
       const totalPagado = await getTotalPagado(connection, id);
@@ -962,13 +1068,13 @@ export async function changeEstado(id, payload, userId = null) {
         );
       }
 
-      if (!payload.id_empleado_entrega) {
+      if (!idEmpleadoEntregaFinal) {
         throw ApiError.badRequest(
           'Debes indicar el empleado que realiza la entrega del pedido',
         );
       }
 
-      await getEmpleadoActivo(connection, payload.id_empleado_entrega);
+      await getEmpleadoActivo(connection, idEmpleadoEntregaFinal);
     }
 
     await connection.execute(
@@ -983,7 +1089,7 @@ export async function changeEstado(id, payload, userId = null) {
         payload.estado,
         payload.estado,
         payload.estado,
-        payload.id_empleado_entrega || null,
+        idEmpleadoEntregaFinal || null,
         payload.observaciones || null,
         userId || pedido.id_empleado,
         id,
@@ -1054,48 +1160,44 @@ export async function cancelPedido(id, payload, userId = null) {
     );
 
     for (const detalle of detalles) {
-      const [inventarios] = await connection.execute(
-        `SELECT id_inventario
-         FROM inventario
-         WHERE id_producto = ? AND id_sucursal = ? AND deleted_at IS NULL
-         LIMIT 1
-         FOR UPDATE`,
-        [detalle.id_producto, pedido.id_sucursal],
+      // Buscar si hubo movimiento de salida para este detalle_pedido
+      const [movimientos] = await connection.execute(
+        `SELECT id_inventario, cantidad
+         FROM movimiento_inventario
+         WHERE id_pedido = ? AND id_detalle_pedido = ? AND tipo = 'salida'
+         LIMIT 1`,
+        [id, detalle.id_detalle_pedido],
       );
 
-      if (inventarios.length === 0) {
-        throw ApiError.badRequest(
-          'No se encontró el registro de inventario para devolver las piezas del pedido',
+      if (movimientos.length > 0) {
+        const mov = movimientos[0];
+        await connection.execute(
+          `UPDATE inventario
+           SET stock_actual = stock_actual + ?, updated_by = ?
+           WHERE id_inventario = ?`,
+          [mov.cantidad, userId || pedido.id_empleado, mov.id_inventario],
+        );
+
+        await connection.execute(
+          `INSERT INTO movimiento_inventario (
+             id_inventario,
+             id_pedido,
+             id_detalle_pedido,
+             cantidad,
+             tipo,
+             motivo,
+             created_by
+           ) VALUES (?, ?, ?, ?, 'entrada', ?, ?)`,
+          [
+            mov.id_inventario,
+            id,
+            detalle.id_detalle_pedido,
+            mov.cantidad,
+            `Cancelación de pedido: ${payload.motivo}`.slice(0, 100),
+            userId || pedido.id_empleado,
+          ],
         );
       }
-
-      const idInventario = inventarios[0].id_inventario;
-      await connection.execute(
-        `UPDATE inventario
-         SET stock_actual = stock_actual + ?, updated_by = ?
-         WHERE id_inventario = ?`,
-        [detalle.cantidad, userId || pedido.id_empleado, idInventario],
-      );
-
-      await connection.execute(
-        `INSERT INTO movimiento_inventario (
-           id_inventario,
-           id_pedido,
-           id_detalle_pedido,
-           cantidad,
-           tipo,
-           motivo,
-           created_by
-         ) VALUES (?, ?, ?, ?, 'entrada', ?, ?)`,
-        [
-          idInventario,
-          id,
-          detalle.id_detalle_pedido,
-          detalle.cantidad,
-          `Cancelación de pedido: ${payload.motivo}`.slice(0, 100),
-          userId || pedido.id_empleado,
-        ],
-      );
     }
 
     const idEmpleadoCancela = Number(
@@ -1105,15 +1207,21 @@ export async function cancelPedido(id, payload, userId = null) {
 
     if (montoDevolucion > 0) {
       const idEmpleadoAutoriza = Number(
-        payload.id_empleado_autoriza || idEmpleadoCancela,
+        payload.id_empleado_autoriza || userId || idEmpleadoCancela,
       );
-      await getEmpleadoActivo(connection, idEmpleadoAutoriza);
+      const actorAutoriza = await getEmpleadoActivo(connection, idEmpleadoAutoriza);
+      const rolAutoriza = String(actorAutoriza.rol || '').trim().toLowerCase();
+      if (!['administrador', 'supervisor', 'gerente'].includes(rolAutoriza)) {
+        throw ApiError.forbidden(
+          'Solo un administrador o supervisor puede autorizar devoluciones de dinero al cancelar pedidos',
+        );
+      }
 
       let idCorteCaja = null;
       if (payload.metodo_devolucion === 'efectivo') {
         idCorteCaja =
-          (await findOpenCorteId(connection, idEmpleadoCancela)) ??
-          (await findOpenCorteId(connection, idEmpleadoAutoriza));
+          (await findOpenCorteId(connection, idEmpleadoCancela, pedido.id_sucursal)) ??
+          (await findOpenCorteId(connection, idEmpleadoAutoriza, pedido.id_sucursal));
 
         if (!idCorteCaja) {
           throw ApiError.conflict(
@@ -1171,9 +1279,9 @@ export async function cancelPedido(id, payload, userId = null) {
   }
 }
 
-export async function getPedidoStats() {
-  const [rows] = await pool.execute(
-    `SELECT
+export async function getPedidoStats({ es_venta_directa = null } = {}) {
+  const params = [];
+  let sql = `SELECT
        COUNT(*) AS total,
        SUM(CASE WHEN estado = 'pendiente' THEN 1 ELSE 0 END) AS pendientes,
        SUM(CASE WHEN estado = 'en_proceso' THEN 1 ELSE 0 END) AS en_proceso,
@@ -1192,8 +1300,14 @@ export async function getPedidoStats() {
          END
        ), 0) AS saldo_por_cobrar
      FROM pedido p
-     WHERE p.deleted_at IS NULL`,
-  );
+     WHERE p.deleted_at IS NULL`;
+
+  if (es_venta_directa !== null && es_venta_directa !== undefined && es_venta_directa !== '') {
+    sql += ' AND p.es_venta_directa = ?';
+    params.push(Number(es_venta_directa));
+  }
+
+  const [rows] = await pool.execute(sql, params);
 
   const stats = rows[0];
   return {
