@@ -1,0 +1,779 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Boxes,
+  CheckCircle2,
+  Clock,
+  Filter,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react';
+import Alert from '../components/Alert.jsx';
+import Button from '../components/Button.jsx';
+import Field, { inputClass } from '../components/Field.jsx';
+import Modal from '../components/Modal.jsx';
+import { inventarioApi } from '../api/inventario.js';
+import { productosApi } from '../api/productos.js';
+import { sucursalesApi } from '../api/sucursales.js';
+import { categoriasApi } from '../api/categorias.js';
+import { isAdmin } from '../lib/roles.js';
+
+const MOTIVOS_ENTRADA = [
+  'Recepción de taller / maquila',
+  'Compra de mercancía',
+  'Ajuste por conteo físico',
+  'Devolución de cliente',
+];
+
+const MOTIVOS_SALIDA = [
+  'Venta directa mostrador',
+  'Ajuste por conteo físico',
+  'Prenda dañada / merma',
+  'Traspaso a otra sucursal',
+  'Muestra comercial',
+];
+
+function getSucursalSesion() {
+  try {
+    const empleado = JSON.parse(
+      localStorage.getItem('artextilo_empleado') || 'null',
+    );
+    const idSucursal = empleado?.id_sucursal;
+
+    return idSucursal == null ? '' : String(idSucursal);
+  } catch {
+    return '';
+  }
+}
+
+export default function InventarioPage() {
+  const empleadoActual = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('artextilo_empleado') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+  const isAdminUser = isAdmin(empleadoActual);
+
+  const [activeTab, setActiveTab] = useState('existencias');
+
+  const [inventario, setInventario] = useState([]);
+  const [movimientos, setMovimientos] = useState([]);
+  const [stats, setStats] = useState({
+    total_productos_asignados: 0,
+    total_registros_inventario: 0,
+    total_piezas_stock: 0,
+    total_bajo_stock: 0,
+    total_agotados: 0,
+  });
+
+  const [sucursales, setSucursales] = useState([]);
+  const [productos, setProductos] = useState([]);
+  const [categorias, setCategorias] = useState([]);
+
+  const [selectedSucursal, setSelectedSucursal] = useState(() => getSucursalSesion());
+
+  useEffect(() => {
+    function handleStorage() {
+      const id = getSucursalSesion();
+      if (id) setSelectedSucursal(id);
+    }
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSucursal && sucursales.length > 0) {
+      setSelectedSucursal(String(sucursales[0].id_sucursal));
+    }
+  }, [selectedSucursal, sucursales]);
+
+  const [selectedCategoria, setSelectedCategoria] = useState('');
+  const [search, setSearch] = useState('');
+  const [filtroStock, setFiltroStock] = useState('');
+  const [filtroTipoMovimiento, setFiltroTipoMovimiento] = useState('');
+
+  const [loading, setLoading] = useState(false);
+  const [loadingMovimientos, setLoadingMovimientos] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const [modalMovimientoOpen, setModalMovimientoOpen] = useState(false);
+  const [selectedItemForMovimiento, setSelectedItemForMovimiento] = useState(null);
+  const [formMovimiento, setFormMovimiento] = useState({
+    id_inventario: '',
+    tipo: 'entrada',
+    cantidad: 1,
+    motivo: 'Recepción de taller / maquila',
+  });
+  const [savingMovimiento, setSavingMovimiento] = useState(false);
+
+  useEffect(() => {
+    async function loadCatalogs() {
+      try {
+        const [sucRes, prodRes, catRes] = await Promise.all([
+          sucursalesApi.list(),
+          productosApi.list(),
+          categoriasApi.list(),
+        ]);
+        setSucursales(sucRes.data || []);
+        setProductos(prodRes.data || []);
+        setCategorias(catRes.data || []);
+      } catch (err) {
+        console.error('Error al cargar catálogos:', err);
+      }
+    }
+    loadCatalogs();
+  }, []);
+
+  const fetchInventario = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const filters = {};
+      if (selectedSucursal) filters.id_sucursal = selectedSucursal;
+      if (selectedCategoria) filters.id_categoria = selectedCategoria;
+      if (search) filters.search = search;
+
+      const [invRes, statsRes] = await Promise.all([
+        inventarioApi.list(filters),
+        inventarioApi.getStats(selectedSucursal || null),
+      ]);
+
+      setInventario(invRes.data || []);
+      setStats(statsRes.data || {});
+    } catch (err) {
+      console.error('Error al cargar inventario:', err);
+      setError(err.message || 'Error al conectar con el servidor.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedSucursal, selectedCategoria, search]);
+
+  const fetchMovimientos = useCallback(async () => {
+    try {
+      setLoadingMovimientos(true);
+      const filters = {};
+      if (selectedSucursal) filters.id_sucursal = selectedSucursal;
+      if (filtroTipoMovimiento) filters.tipo = filtroTipoMovimiento;
+      if (search) filters.search = search;
+
+      const res = await inventarioApi.listMovimientos(filters);
+      setMovimientos(res.data || []);
+    } catch (err) {
+      console.error('Error al cargar movimientos:', err);
+    } finally {
+      setLoadingMovimientos(false);
+    }
+  }, [selectedSucursal, filtroTipoMovimiento, search]);
+
+  useEffect(() => {
+    if (activeTab === 'existencias') {
+      fetchInventario();
+    } else {
+      fetchMovimientos();
+    }
+  }, [activeTab, fetchInventario, fetchMovimientos]);
+
+  const inventarioVisible = filtroStock
+    ? inventario.filter((item) => item.estado_stock === filtroStock)
+    : inventario;
+
+  const handleOpenMovimiento = (item, defaultTipo = 'entrada') => {
+    const finalTipo = !isAdminUser ? 'entrada' : defaultTipo;
+    setSelectedItemForMovimiento(item);
+    setFormMovimiento({
+      id_inventario: item.id_inventario,
+      tipo: finalTipo,
+      cantidad: 1,
+      motivo: finalTipo === 'entrada' ? MOTIVOS_ENTRADA[0] : MOTIVOS_SALIDA[0],
+    });
+    setModalMovimientoOpen(true);
+  };
+
+  const handleSaveMovimiento = async (e) => {
+    e.preventDefault();
+    if (!formMovimiento.id_inventario) {
+      setError('Seleccione un producto del inventario.');
+      return;
+    }
+    if (Number(formMovimiento.cantidad) <= 0) {
+      setError('La cantidad debe ser mayor a cero.');
+      return;
+    }
+    if (!formMovimiento.motivo.trim()) {
+      setError('El motivo del movimiento es obligatorio.');
+      return;
+    }
+
+    try {
+      setSavingMovimiento(true);
+      setError('');
+      setSuccess('');
+
+      await inventarioApi.registrarMovimiento({
+        id_inventario: Number(formMovimiento.id_inventario),
+        tipo: formMovimiento.tipo,
+        cantidad: Number(formMovimiento.cantidad),
+        motivo: formMovimiento.motivo.trim(),
+      });
+
+      setSuccess(
+        `${formMovimiento.tipo === 'entrada' ? 'Entrada' : 'Salida'} de mercancía registrada exitosamente.`,
+      );
+      setModalMovimientoOpen(false);
+      fetchInventario();
+      if (activeTab === 'movimientos') fetchMovimientos();
+    } catch (err) {
+      setError(err.message || 'Error al registrar movimiento.');
+    } finally {
+      setSavingMovimiento(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-ink">
+            Control de Inventario y Movimientos
+          </h1>
+          <p className="text-sm text-muted">
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <Button
+            variant="primary"
+            onClick={() => handleOpenMovimiento(inventario[0] || {}, 'entrada')}
+            disabled={inventario.length === 0}
+            className="text-xs sm:text-sm"
+          >
+            Registrar Movimiento
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <Alert variant="danger">
+          <div className="flex items-center justify-between">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={fetchInventario}
+              className="inline-flex items-center gap-1 font-semibold underline"
+            >
+              <RefreshCw className="h-3 w-3" /> Reintentar
+            </button>
+          </div>
+        </Alert>
+      )}
+
+      {success && (
+        <Alert variant="success">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{success}</span>
+          </div>
+        </Alert>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sand text-ink">
+              <Boxes className="h-5 w-5 text-clay" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Piezas en Stock</p>
+              <p className="text-2xl font-bold text-ink">
+                {stats.total_piezas_stock?.toLocaleString('es-MX') ?? 0}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sand text-ink">
+              <Package className="h-5 w-5 text-forest" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Prendas en Sucursal</p>
+              <p className="text-2xl font-bold text-ink">
+                {stats.total_productos_asignados ?? 0}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Bajo Stock</p>
+              <p className="text-2xl font-bold text-amber-700">
+                {stats.total_bajo_stock ?? 0}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-700">
+              <AlertOctagon className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Agotados</p>
+              <p className="text-2xl font-bold text-red-700">
+                {stats.total_agotados ?? 0}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-b border-line">
+        <div className="flex gap-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab('existencias')}
+            className={`pb-3 text-sm font-semibold transition ${activeTab === 'existencias'
+                ? 'border-b-2 border-clay text-clay'
+                : 'text-muted hover:text-ink'
+              }`}
+          >
+            Existencias por Sucursal
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('movimientos')}
+            className={`pb-3 text-sm font-semibold transition ${activeTab === 'movimientos'
+                ? 'border-b-2 border-clay text-clay'
+                : 'text-muted hover:text-ink'
+              }`}
+          >
+            Historial de Movimientos
+          </button>
+        </div>
+      </div>
+
+      <div
+        className={`grid grid-cols-1 gap-3 ${activeTab === 'existencias' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          }`}
+      >
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input
+            type="text"
+            placeholder="Buscar por prenda, SKU, color..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-xl border border-line bg-white pl-9 pr-4 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+          />
+        </div>
+
+        {activeTab === 'existencias' ? (
+          <>
+            <div>
+              <select
+                value={selectedCategoria}
+                onChange={(e) => setSelectedCategoria(e.target.value)}
+                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+              >
+                <option value="">Todas las categorías</option>
+                {categorias.map((cat) => (
+                  <option key={cat.id_categoria} value={cat.id_categoria}>
+                    {cat.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <select
+                value={filtroStock}
+                onChange={(e) => setFiltroStock(e.target.value)}
+                aria-label="Filtrar por stock"
+                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+              >
+                <option value="">Stock</option>
+                <option value="bajo_stock">Bajo stock</option>
+                <option value="agotado">Agotados</option>
+              </select>
+            </div>
+          </>
+        ) : (
+          <div>
+            <select
+              value={filtroTipoMovimiento}
+              onChange={(e) => setFiltroTipoMovimiento(e.target.value)}
+              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+            >
+              <option value="">Todos los tipos</option>
+              <option value="entrada">Solo Entradas (+)</option>
+              <option value="salida">Solo Salidas (-)</option>
+            </select>
+          </div>
+        )}
+      </div>
+
+      {activeTab === 'existencias' && (
+        <div className="rounded-2xl border border-line bg-paper shadow-soft overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-line">
+              <thead className="bg-sand/50">
+                <tr>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Prenda & SKU
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Color & Talla
+                  </th>
+                  <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-muted">
+                    Mínimo
+                  </th>
+                  <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-muted">
+                    Stock Actual
+                  </th>
+                  <th className="px-6 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-muted">
+                    Acciones
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line bg-white">
+                {loading && inventarioVisible.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-8 text-center text-sm text-muted">
+                      Cargando existencias de inventario...
+                    </td>
+                  </tr>
+                ) : inventarioVisible.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-8 text-center text-sm text-muted">
+                      No se encontraron registros de inventario con los filtros aplicados.
+                    </td>
+                  </tr>
+                ) : (
+                  inventarioVisible.map((item) => (
+                    <tr key={item.id_inventario} className="transition hover:bg-sand/20">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="font-semibold text-ink">{item.producto_nombre}</div>
+                        <div className="font-mono text-xs text-muted">
+                          SKU: {item.producto_sku || 'N/A'} • {item.categoria_nombre || 'Sin categoría'}
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-muted capitalize">
+                        {item.producto_color} • Talla {item.producto_talla}
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-sm text-muted">
+                        {item.stock_minimo} pzas
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${item.estado_stock === 'agotado'
+                              ? 'bg-red-100 text-red-800'
+                              : item.estado_stock === 'bajo_stock'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-forest/10 text-forest'
+                            }`}
+                        >
+                          {item.stock_actual} pzas
+                          {item.estado_stock === 'agotado' && ' (Agotado)'}
+                          {item.estado_stock === 'bajo_stock' && ' (Bajo)'}
+                        </span>
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenMovimiento(item, 'entrada')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-forest/30 bg-forest/10 px-2.5 py-1 text-xs font-semibold text-forest hover:bg-forest hover:text-white transition"
+                          >
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                            Entrada
+                          </button>
+                          {isAdminUser && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenMovimiento(item, 'salida')}
+                              disabled={item.stock_actual <= 0}
+                              className="inline-flex items-center gap-1 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger hover:text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <ArrowDownRight className="h-3.5 w-3.5" />
+                              Salida
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'movimientos' && (
+        <div className="rounded-2xl border border-line bg-paper shadow-soft overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-line">
+              <thead className="bg-sand/50">
+                <tr>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Fecha y Hora
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Tipo
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Prenda
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Sucursal
+                  </th>
+                  <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-muted">
+                    Cantidad
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Motivo
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+                    Registrado por
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line bg-white">
+                {loadingMovimientos && movimientos.length === 0 ? (
+                  <tr>
+                    <td colSpan="7" className="px-6 py-8 text-center text-sm text-muted">
+                      Cargando historial de movimientos...
+                    </td>
+                  </tr>
+                ) : movimientos.length === 0 ? (
+                  <tr>
+                    <td colSpan="7" className="px-6 py-8 text-center text-sm text-muted">
+                      No hay movimientos registrados para los filtros seleccionados.
+                    </td>
+                  </tr>
+                ) : (
+                  movimientos.map((mov) => (
+                    <tr key={mov.id_movimiento_inventario} className="transition hover:bg-sand/20">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
+                        <div className="flex items-center gap-1 font-mono text-xs text-ink">
+                          <Clock className="h-3.5 w-3.5 text-muted" />
+                          {new Date(mov.fecha).toLocaleString('es-MX', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${mov.tipo === 'entrada'
+                              ? 'bg-forest/10 text-forest'
+                              : 'bg-red-100 text-red-700'
+                            }`}
+                        >
+                          {mov.tipo === 'entrada' ? (
+                            <ArrowUpRight className="h-3 w-3" />
+                          ) : (
+                            <ArrowDownRight className="h-3 w-3" />
+                          )}
+                          {mov.tipo}
+                        </span>
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="font-semibold text-ink text-sm">{mov.producto_nombre}</div>
+                        <div className="text-xs text-muted capitalize">
+                          {mov.producto_color} • Talla {mov.producto_talla}
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-ink">
+                        {mov.sucursal_nombre}
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <span
+                          className={`font-mono text-sm font-bold ${mov.tipo === 'entrada' ? 'text-forest' : 'text-red-600'
+                            }`}
+                        >
+                          {mov.tipo === 'entrada' ? `+${mov.cantidad}` : `-${mov.cantidad}`}
+                        </span>
+                      </td>
+
+                      <td className="px-6 py-4 text-sm text-ink max-w-xs truncate">
+                        {mov.motivo}
+                      </td>
+
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
+                        {mov.empleado_nombre || 'Sistema'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={modalMovimientoOpen}
+        onClose={() => setModalMovimientoOpen(false)}
+        title="Registrar Movimiento de Inventario"
+        description="Ajuste de existencias por recepción, merma o conteo físico"
+      >
+        <form onSubmit={handleSaveMovimiento} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
+              Prenda & Sucursal *
+            </label>
+            <select
+              value={formMovimiento.id_inventario}
+              onChange={(e) =>
+                setFormMovimiento((prev) => ({ ...prev, id_inventario: e.target.value }))
+              }
+              required
+              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+            >
+              <option value="">Seleccione prenda...</option>
+              {inventario.map((inv) => (
+                <option key={inv.id_inventario} value={inv.id_inventario}>
+                  {inv.producto_nombre} ({inv.producto_color} - Talla {inv.producto_talla}) — {inv.sucursal_nombre} [Actual: {inv.stock_actual} pzas]
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
+              Tipo de Movimiento *
+            </label>
+            <div className={`grid ${isAdminUser ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormMovimiento((prev) => ({
+                    ...prev,
+                    tipo: 'entrada',
+                    motivo: MOTIVOS_ENTRADA[0],
+                  }))
+                }
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${formMovimiento.tipo === 'entrada'
+                    ? 'bg-forest text-white shadow-sm'
+                    : 'border border-line bg-white text-muted hover:bg-sand'
+                  }`}
+              >
+                <ArrowUpRight className="h-4 w-4" /> Entrada (+)
+              </button>
+              {isAdminUser && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormMovimiento((prev) => ({
+                      ...prev,
+                      tipo: 'salida',
+                      motivo: MOTIVOS_SALIDA[0],
+                    }))
+                  }
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${formMovimiento.tipo === 'salida'
+                      ? 'bg-danger text-white shadow-sm'
+                      : 'border border-line bg-white text-muted hover:bg-sand'
+                    }`}
+                >
+                  <ArrowDownRight className="h-4 w-4" /> Salida (-)
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
+              Cantidad de piezas *
+            </label>
+            <input
+              type="number"
+              min="1"
+              value={formMovimiento.cantidad}
+              onChange={(e) =>
+                setFormMovimiento((prev) => ({ ...prev, cantidad: e.target.value }))
+              }
+              required
+              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">
+              Motivo o Justificación *
+            </label>
+            <input
+              type="text"
+              value={formMovimiento.motivo}
+              onChange={(e) =>
+                setFormMovimiento((prev) => ({ ...prev, motivo: e.target.value }))
+              }
+              required
+              maxLength={100}
+              placeholder="Ej. Recepción de maquila..."
+              className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay mb-2"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {(formMovimiento.tipo === 'entrada' ? MOTIVOS_ENTRADA : MOTIVOS_SALIDA).map(
+                (preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() =>
+                      setFormMovimiento((prev) => ({ ...prev, motivo: preset }))
+                    }
+                    className="rounded-lg bg-sand/60 px-2 py-1 text-xs text-muted-strong hover:bg-sand"
+                  >
+                    {preset}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-line">
+            <Button
+              variant="secondary"
+              onClick={() => setModalMovimientoOpen(false)}
+              disabled={savingMovimiento}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={savingMovimiento}
+            >
+              Confirmar Movimiento
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
