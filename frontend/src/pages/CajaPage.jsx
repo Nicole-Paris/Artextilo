@@ -399,7 +399,6 @@ export default function CajaPage() {
     <div>
       <PageHeader
         title="Corte de caja"
-        description="Abre turnos, consulta el efectivo y las transferencias del día, y cierra la caja con el saldo real."
       >
         <Button
           onClick={abrirModalCaja}
@@ -745,7 +744,6 @@ export default function CajaPage() {
             <Field
               label="Sucursal"
               htmlFor="caja-sucursal"
-              hint="Se asigna automáticamente según el empleado."
             >
               <select
                 id="caja-sucursal"
@@ -765,7 +763,6 @@ export default function CajaPage() {
             <Field
               label="Fondo inicial"
               htmlFor="caja-fondo"
-              hint="Efectivo con el que inicia el turno."
             >
               <input
                 id="caja-fondo"

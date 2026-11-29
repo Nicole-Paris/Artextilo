@@ -116,7 +116,7 @@ export default function SucursalesPage() {
       if (Array.isArray(res.data)) {
         setListaEmpleados(res.data);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -127,7 +127,7 @@ export default function SucursalesPage() {
       .then((res) => {
         if (Array.isArray(res.data)) setRoles(res.data);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [loadSucursales, loadEmpleados]);
 
   // Si hay una sucursal seleccionada y la lista de sucursales cambia, actualizarla
@@ -272,9 +272,9 @@ export default function SucursalesPage() {
       const response = await empleadosApi.setEstado(empleado.id_empleado, nuevoEstado);
       setSuccess(
         response.message ||
-          (nuevoEstado === 'activo'
-            ? 'Empleado activado correctamente.'
-            : 'Empleado desactivado correctamente.'),
+        (nuevoEstado === 'activo'
+          ? 'Empleado activado correctamente.'
+          : 'Empleado desactivado correctamente.'),
       );
       setEstadoTarget(null);
       await loadEmpleados();
@@ -374,9 +374,8 @@ export default function SucursalesPage() {
     }
   }
 
-  const countLabel = `${sucursales.length} ${
-    sucursales.length === 1 ? 'sucursal activa' : 'sucursales activas'
-  }`;
+  const countLabel = `${sucursales.length} ${sucursales.length === 1 ? 'sucursal activa' : 'sucursales activas'
+    }`;
 
   function renderActions(sucursal) {
     return (
@@ -393,7 +392,6 @@ export default function SucursalesPage() {
     <div>
       <PageHeader
         title="Sucursales"
-        description="Consulta y administra los puntos de venta de Artextilo."
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -629,7 +627,6 @@ export default function SucursalesPage() {
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-muted">
-                Personal asignado a este punto de venta.
               </p>
             </div>
 
@@ -833,7 +830,6 @@ export default function SucursalesPage() {
               label="Código postal"
               htmlFor="sucursal-codigo-postal"
               error={fieldErrors.codigo_postal}
-              hint="5 dígitos."
             >
               <input
                 id="sucursal-codigo-postal"
@@ -860,7 +856,6 @@ export default function SucursalesPage() {
               label="Teléfono"
               htmlFor="sucursal-telefono"
               error={fieldErrors.telefono}
-              hint="10 a 15 dígitos."
             >
               <input
                 id="sucursal-telefono"
@@ -888,7 +883,6 @@ export default function SucursalesPage() {
             label="Horario"
             htmlFor="sucursal-horario"
             error={fieldErrors.horario}
-            hint="Ej. Lunes a viernes de 9:00 a 18:00."
           >
             <input
               id="sucursal-horario"
@@ -1011,7 +1005,7 @@ export default function SucursalesPage() {
               />
             </Field>
 
-            <Field label="Teléfono" htmlFor="emp-telefono" error={empleadoErrors.telefono} hint="10 a 15 dígitos" required>
+            <Field label="Teléfono" htmlFor="emp-telefono" error={empleadoErrors.telefono} required>
               <input
                 id="emp-telefono"
                 type="tel"
@@ -1028,11 +1022,6 @@ export default function SucursalesPage() {
             label="Contraseña"
             htmlFor="emp-pass"
             error={empleadoErrors.contrasena}
-            hint={
-              editingEmpleado
-                ? 'Opcional. Deja en blanco para conservar la actual. Si deseas cambiarla: mín. 8 caracteres, mayúscula, minúscula, número y símbolo.'
-                : 'Mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial (ej. Artextilo2026!)'
-            }
             required={!editingEmpleado}
           >
             <div className="relative">

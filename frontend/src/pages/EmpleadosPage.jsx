@@ -245,7 +245,7 @@ export default function EmpleadosPage() {
       .map((field) => [
         field,
         fieldErrors[field] ??
-          ((touched[field] || submitAttempted) ? validationErrors[field] : undefined),
+        ((touched[field] || submitAttempted) ? validationErrors[field] : undefined),
       ])
       .filter(([, message]) => Boolean(message)),
   );
@@ -295,9 +295,9 @@ export default function EmpleadosPage() {
 
       setSuccess(
         response.message ||
-          (editing
-            ? 'Empleado actualizado correctamente'
-            : 'Empleado registrado correctamente'),
+        (editing
+          ? 'Empleado actualizado correctamente'
+          : 'Empleado registrado correctamente'),
       );
       setModalOpen(false);
       await loadEmpleados();
@@ -347,9 +347,9 @@ export default function EmpleadosPage() {
       const response = await empleadosApi.setEstado(empleado.id_empleado, estado);
       setSuccess(
         response.message ||
-          (estado === 'activo'
-            ? 'Empleado activado correctamente'
-            : 'Empleado desactivado correctamente'),
+        (estado === 'activo'
+          ? 'Empleado activado correctamente'
+          : 'Empleado desactivado correctamente'),
       );
       setEstadoTarget(null);
       await loadEmpleados();
@@ -409,7 +409,6 @@ export default function EmpleadosPage() {
     <div>
       <PageHeader
         title="Empleados"
-        description="Consulta y administra las cuentas del personal de Artextilo."
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -696,7 +695,6 @@ export default function EmpleadosPage() {
               label="Teléfono"
               htmlFor="empleado-telefono"
               error={visibleFieldErrors.telefono}
-              hint="Solo dígitos, de 10 a 15."
             >
               <input
                 id="empleado-telefono"
@@ -725,7 +723,6 @@ export default function EmpleadosPage() {
               label={editing ? 'Contraseña (opcional)' : 'Contraseña'}
               htmlFor="empleado-contrasena"
               error={visibleFieldErrors.contrasena}
-              hint="Mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 símbolo"
             >
               <input
                 id="empleado-contrasena"
@@ -798,7 +795,6 @@ export default function EmpleadosPage() {
             label="Rol"
             htmlFor="empleado-rol"
             error={visibleFieldErrors.id_rol}
-            hint="Solo administrador y supervisor/gerente pueden abrir o cerrar cajas."
           >
             <select
               id="empleado-rol"

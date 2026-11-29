@@ -118,7 +118,7 @@ export default function ReportesPage() {
         const list = Array.isArray(res) ? res : res?.data || [];
         setSucursales(list.filter((s) => s.estado === 'activa'));
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const sucursalesParaFiltro = useMemo(() => {
@@ -287,7 +287,6 @@ export default function ReportesPage() {
       <div className="print:hidden">
         <PageHeader
           title="Reportes y Estadísticas"
-          description="Monitorea las ventas, ingresos por método de pago, productos destacados y actividad por sucursal."
         >
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -436,7 +435,7 @@ export default function ReportesPage() {
             <strong className="font-semibold text-ink">
               {idSucursal
                 ? sucursalesParaFiltro.find((s) => Number(s.id_sucursal) === Number(idSucursal))?.nombre ||
-                  `Sucursal #${idSucursal}`
+                `Sucursal #${idSucursal}`
                 : 'Todas las sucursales'}
             </strong>
             {idSucursal && String(idSucursal) === getActiveSucursalId() && (
@@ -564,241 +563,437 @@ export default function ReportesPage() {
 
       {/* TAB 1: VENTAS Y FINANZAS */}
       <div className={cn('space-y-6', activeTab !== 'ventas' && 'hidden print:block')}>
-          {/* Desglose de Métodos de Pago y Estados */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            {/* Métodos de Pago */}
-            <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
-              <h3 className="font-display text-lg font-semibold text-ink">
-                Ingresos por Método de Pago
-              </h3>
-              <p className="mt-0.5 text-xs text-muted">
-                Distribución de los cobros procesados en caja
-              </p>
-
-              <div className="mt-5 space-y-3.5">
-                {data?.pagos_por_metodo && data.pagos_por_metodo.length > 0 ? (
-                  data.pagos_por_metodo.map((pago) => {
-                    const totalCobrado = data.resumen.total_cobrado || 1;
-                    const pct = Math.round((pago.total_monto / totalCobrado) * 100);
-
-                    return (
-                      <div key={pago.metodo_pago} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold capitalize text-ink">
-                            {pago.metodo_pago} ({pago.cantidad_transacciones} pagos)
-                          </span>
-                          <span className="font-bold text-ink">
-                            {formatMoney(pago.total_monto)}{' '}
-                            <span className="font-normal text-muted">({pct}%)</span>
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-sand">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-all duration-500',
-                              pago.metodo_pago === 'efectivo'
-                                ? 'bg-emerald-500'
-                                : pago.metodo_pago === 'tarjeta'
-                                  ? 'bg-sky-500'
-                                  : 'bg-clay',
-                            )}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="py-6 text-center text-xs text-muted">
-                    No hay cobros registrados en este periodo.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Pedidos por Estado */}
-            <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
-              <h3 className="font-display text-lg font-semibold text-ink">
-                Estado de los Pedidos
-              </h3>
-              <p className="mt-0.5 text-xs text-muted">
-                Flujo operativo de los pedidos en el periodo
-              </p>
-
-              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {data?.pedidos_por_estado?.map((est) => (
-                  <div
-                    key={est.estado}
-                    className="rounded-xl border border-line/70 bg-sand/50 p-3"
-                  >
-                    <p className="text-[0.68rem] font-bold uppercase tracking-wider text-muted">
-                      {est.estado.replace('_', ' ')}
-                    </p>
-                    <p className="mt-1 font-display text-xl font-bold text-ink">
-                      {est.cantidad}
-                    </p>
-                    <p className="text-xs text-muted">{formatMoney(est.monto)}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Gráfico / Barras de Ventas por Día */}
+        {/* Desglose de Métodos de Pago y Estados */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Métodos de Pago */}
           <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
             <h3 className="font-display text-lg font-semibold text-ink">
-              Tendencia de Ventas por Día
+              Ingresos por Método de Pago
             </h3>
             <p className="mt-0.5 text-xs text-muted">
-              Comportamiento diario de la facturación en el rango de fechas
             </p>
 
-            <div className="mt-6">
-              {data?.ventas_por_dia && data.ventas_por_dia.length > 0 ? (
-                <div className="flex h-48 items-end gap-2 overflow-x-auto pb-2 pt-6">
-                  {data.ventas_por_dia.map((d) => {
-                    const heightPct = Math.round((d.total_dia / maxVentaDia) * 100);
-                    return (
-                      <div
-                        key={d.fecha}
-                        className="group flex min-w-[2.75rem] flex-1 flex-col items-center gap-1.5"
-                      >
-                        <span className="text-[0.65rem] font-semibold text-muted opacity-0 transition-opacity group-hover:opacity-100">
-                          {formatMoney(d.total_dia)}
+            <div className="mt-5 space-y-3.5">
+              {data?.pagos_por_metodo && data.pagos_por_metodo.length > 0 ? (
+                data.pagos_por_metodo.map((pago) => {
+                  const totalCobrado = data.resumen.total_cobrado || 1;
+                  const pct = Math.round((pago.total_monto / totalCobrado) * 100);
+
+                  return (
+                    <div key={pago.metodo_pago} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold capitalize text-ink">
+                          {pago.metodo_pago} ({pago.cantidad_transacciones} pagos)
                         </span>
-                        <div className="w-full rounded-t-lg bg-sand transition group-hover:bg-sand/70">
-                          <div
-                            className="w-full rounded-t-lg bg-clay transition-all duration-500 hover:bg-clay-strong"
-                            style={{ height: `${Math.max(heightPct, 6)}%` }}
-                          />
-                        </div>
-                        <span className="text-[0.65rem] font-medium text-muted">
-                          {d.fecha.slice(5)}
+                        <span className="font-bold text-ink">
+                          {formatMoney(pago.total_monto)}{' '}
+                          <span className="font-normal text-muted">({pct}%)</span>
                         </span>
                       </div>
-                    );
-                  })}
-                </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-sand">
+                        <div
+                          className={cn(
+                            'h-full rounded-full transition-all duration-500',
+                            pago.metodo_pago === 'efectivo'
+                              ? 'bg-emerald-500'
+                              : pago.metodo_pago === 'tarjeta'
+                                ? 'bg-sky-500'
+                                : 'bg-clay',
+                          )}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
               ) : (
-                <p className="py-10 text-center text-xs text-muted">
-                  No hay transacciones registradas para graficar en este periodo.
+                <p className="py-6 text-center text-xs text-muted">
+                  No hay cobros registrados en este periodo.
                 </p>
               )}
             </div>
           </div>
+
+          {/* Pedidos por Estado */}
+          <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+            <h3 className="font-display text-lg font-semibold text-ink">
+              Estado de los Pedidos
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+            </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {data?.pedidos_por_estado?.map((est) => (
+                <div
+                  key={est.estado}
+                  className="rounded-xl border border-line/70 bg-sand/50 p-3"
+                >
+                  <p className="text-[0.68rem] font-bold uppercase tracking-wider text-muted">
+                    {est.estado.replace('_', ' ')}
+                  </p>
+                  <p className="mt-1 font-display text-xl font-bold text-ink">
+                    {est.cantidad}
+                  </p>
+                  <p className="text-xs text-muted">{formatMoney(est.monto)}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
+
+        {/* Gráfico / Barras de Ventas por Día */}
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <h3 className="font-display text-lg font-semibold text-ink">
+            Tendencia de Ventas por Día
+          </h3>
+          <p className="mt-0.5 text-xs text-muted">
+          </p>
+
+          <div className="mt-6">
+            {data?.ventas_por_dia && data.ventas_por_dia.length > 0 ? (
+              <div className="flex h-48 items-end gap-2 overflow-x-auto pb-2 pt-6">
+                {data.ventas_por_dia.map((d) => {
+                  const heightPct = Math.round((d.total_dia / maxVentaDia) * 100);
+                  return (
+                    <div
+                      key={d.fecha}
+                      className="group flex min-w-[2.75rem] flex-1 flex-col items-center gap-1.5"
+                    >
+                      <span className="text-[0.65rem] font-semibold text-muted opacity-0 transition-opacity group-hover:opacity-100">
+                        {formatMoney(d.total_dia)}
+                      </span>
+                      <div className="w-full rounded-t-lg bg-sand transition group-hover:bg-sand/70">
+                        <div
+                          className="w-full rounded-t-lg bg-clay transition-all duration-500 hover:bg-clay-strong"
+                          style={{ height: `${Math.max(heightPct, 6)}%` }}
+                        />
+                      </div>
+                      <span className="text-[0.65rem] font-medium text-muted">
+                        {d.fecha.slice(5)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="py-10 text-center text-xs text-muted">
+                No hay transacciones registradas para graficar en este periodo.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* TAB 2: TOP PRODUCTOS MÁS VENDIDOS */}
       <div className={cn('rounded-2xl border border-line bg-paper p-5 shadow-soft', activeTab !== 'productos' && 'hidden print:block')}>
-          <div className="border-b border-line pb-4">
-            <h3 className="font-display text-lg font-semibold text-ink">
-              Top 10 Productos Más Vendidos
-            </h3>
-            <p className="mt-0.5 text-xs text-muted">
-              Prendas y artículos con mayor rotación e ingresos generados
-            </p>
-          </div>
+        <div className="border-b border-line pb-4">
+          <h3 className="font-display text-lg font-semibold text-ink">
+            Top 10 Productos Más Vendidos
+          </h3>
+          <p className="mt-0.5 text-xs text-muted">
+            Prendas y artículos con mayor rotación e ingresos generados
+          </p>
+        </div>
 
-          {topProductosChart.items.length > 0 ? (
-            <div className="mt-5 grid items-center gap-6 rounded-2xl border border-line/70 bg-sand/30 p-5 md:grid-cols-[240px_1fr]">
-              <div className="flex justify-center">
-                <div
-                  className="relative h-52 w-52 rounded-full shadow-soft"
-                  style={{ background: topProductosChart.gradient }}
-                  role="img"
-                  aria-label={`Gráfica de pastel de los productos más vendidos. Total: ${topProductosChart.total} unidades.`}
-                >
-                  <div className="absolute inset-[24%] flex flex-col items-center justify-center rounded-full bg-paper text-center shadow-soft">
-                    <span className="font-display text-2xl font-bold text-ink">
-                      {topProductosChart.total}
-                    </span>
-                    <span className="text-[0.65rem] font-bold uppercase tracking-wider text-muted">
-                      unidades
-                    </span>
-                  </div>
+        {topProductosChart.items.length > 0 ? (
+          <div className="mt-5 grid items-center gap-6 rounded-2xl border border-line/70 bg-sand/30 p-5 md:grid-cols-[240px_1fr]">
+            <div className="flex justify-center">
+              <div
+                className="relative h-52 w-52 rounded-full shadow-soft"
+                style={{ background: topProductosChart.gradient }}
+                role="img"
+                aria-label={`Gráfica de pastel de los productos más vendidos. Total: ${topProductosChart.total} unidades.`}
+              >
+                <div className="absolute inset-[24%] flex flex-col items-center justify-center rounded-full bg-paper text-center shadow-soft">
+                  <span className="font-display text-2xl font-bold text-ink">
+                    {topProductosChart.total}
+                  </span>
+                  <span className="text-[0.65rem] font-bold uppercase tracking-wider text-muted">
+                    unidades
+                  </span>
                 </div>
               </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                {topProductosChart.items.map((producto, index) => (
-                  <div
-                    key={producto.id_producto}
-                    className="flex items-center gap-3 rounded-xl border border-line/60 bg-paper px-3 py-2.5"
-                  >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ backgroundColor: producto.color }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-ink" title={producto.nombre}>
-                        {index + 1}. {producto.nombre}
-                      </p>
-                      <p className="text-[0.68rem] text-muted">
-                        {producto.total_unidades} pzas
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold text-clay">
-                      {producto.percentage.toFixed(1)}%
-                    </span>
-                  </div>
-                ))}
-              </div>
             </div>
-          ) : (
-            <div className="mt-5 rounded-2xl border border-line/70 bg-sand/30 py-10 text-center">
-              <p className="text-xs text-muted">
-                No hay datos suficientes para mostrar la gráfica de productos.
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {topProductosChart.items.map((producto, index) => (
+                <div
+                  key={producto.id_producto}
+                  className="flex items-center gap-3 rounded-xl border border-line/60 bg-paper px-3 py-2.5"
+                >
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-full"
+                    style={{ backgroundColor: producto.color }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-ink" title={producto.nombre}>
+                      {index + 1}. {producto.nombre}
+                    </p>
+                    <p className="text-[0.68rem] text-muted">
+                      {producto.total_unidades} pzas
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-clay">
+                    {producto.percentage.toFixed(1)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-5 rounded-2xl border border-line/70 bg-sand/30 py-10 text-center">
+            <p className="text-xs text-muted">
+              No hay datos suficientes para mostrar la gráfica de productos.
+            </p>
+          </div>
+        )}
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-line text-xs font-semibold uppercase tracking-wider text-muted">
+              <tr>
+                <th className="py-3 pr-4">#</th>
+                <th className="py-3 pr-4">Producto</th>
+                <th className="py-3 pr-4">SKU / Variante</th>
+                <th className="py-3 pr-4">Categoría</th>
+                <th className="py-3 pr-4 text-center">Unidades Vendidas</th>
+                <th className="py-3 text-right">Ingresos Generados</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/60">
+              {data?.top_productos && data.top_productos.length > 0 ? (
+                data.top_productos.map((prod, idx) => (
+                  <tr key={prod.id_producto} className="hover:bg-sand/40">
+                    <td className="py-3.5 pr-4 font-bold text-muted">
+                      {idx + 1}
+                    </td>
+                    <td className="py-3.5 pr-4 font-semibold text-ink">
+                      {prod.nombre}
+                    </td>
+                    <td className="py-3.5 pr-4 text-xs text-muted">
+                      <span className="font-mono">{prod.sku || '-'}</span>
+                      {(prod.color || prod.talla) && (
+                        <span className="ml-1 text-[0.7rem] text-muted">
+                          ({[prod.color, prod.talla].filter(Boolean).join(' / ')})
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3.5 pr-4 text-xs text-muted">
+                      <span className="rounded-md bg-sand px-2 py-0.5 font-medium">
+                        {prod.categoria}
+                      </span>
+                    </td>
+                    <td className="py-3.5 pr-4 text-center font-bold text-ink">
+                      {prod.total_unidades} pzas
+                    </td>
+                    <td className="py-3.5 text-right font-bold text-clay">
+                      {formatMoney(prod.total_ingresos)}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-xs text-muted">
+                    No hay datos de productos vendidos en este periodo.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* TAB 3: VENTAS POR SUCURSAL */}
+      <div className={cn('space-y-6', activeTab !== 'sucursales' && 'hidden print:block')}>
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <div className="border-b border-line pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 className="font-display text-lg font-semibold text-ink">
+                Rendimiento Separado por Sucursal
+              </h3>
+              <p className="mt-0.5 text-xs text-muted">
+                Comparativa de facturación, cobros en caja, piezas vendidas y saldo por sucursal
               </p>
             </div>
-          )}
+            {idSucursal && (
+              <button
+                type="button"
+                onClick={() => setIdSucursal('')}
+                className="text-xs font-semibold text-clay bg-sand px-3 py-1.5 rounded-xl hover:bg-sand/70 transition w-fit"
+              >
+                Ver todas las sucursales
+              </button>
+            )}
+          </div>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {data?.ventas_por_sucursal?.map((suc) => {
+              const totalGlobal = data?.resumen?.total_ventas || 1;
+              const pct = Math.round((Number(suc.total_ventas) / totalGlobal) * 100);
+              const isSelected = String(suc.id_sucursal) === String(idSucursal);
+
+              return (
+                <div
+                  key={suc.id_sucursal}
+                  className={cn(
+                    'rounded-2xl border p-5 transition',
+                    isSelected
+                      ? 'border-clay bg-clay/5 shadow-sm'
+                      : 'border-line bg-sand/30 hover:bg-sand/50',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-clay/10 text-clay">
+                        <Store className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-ink">{suc.sucursal_nombre}</h4>
+                        <p className="text-xs text-muted">
+                          {suc.ciudad ? `${suc.ciudad} · ` : ''}{suc.total_pedidos} pedido(s)
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-clay/10 px-2 py-0.5 text-xs font-bold text-clay">
+                      {pct}%
+                    </span>
+                  </div>
+
+                  <div className="mt-4 border-t border-line/70 pt-3 space-y-2">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs text-muted">Total facturado:</span>
+                      <span className="font-display text-xl font-bold text-clay">
+                        {formatMoney(suc.total_ventas)}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="text-muted">Cobrado en caja:</span>
+                      <span className="font-semibold text-forest">
+                        {formatMoney(suc.total_cobrado)}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="text-muted">Saldo pendiente:</span>
+                      <span className={Number(suc.saldo_pendiente) > 0 ? 'font-semibold text-danger' : 'font-semibold text-forest'}>
+                        {formatMoney(suc.saldo_pendiente)}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="text-muted">Prendas vendidas:</span>
+                      <span className="font-semibold text-ink">{suc.total_piezas} piezas</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 border-t border-line/60 pt-3 flex items-center justify-between">
+                    {isSelected ? (
+                      <span className="text-xs font-bold text-forest">
+                        ✓ Sucursal filtrada actualmente
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIdSucursal(String(suc.id_sucursal))}
+                        className="text-xs font-semibold text-clay hover:underline"
+                      >
+                        Filtrar solo esta sucursal →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* TABLA COMPARATIVA DETALLADA DE SUCURSALES */}
+        <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
+          <div className="border-b border-line pb-3">
+            <h4 className="font-display text-base font-semibold text-ink">
+              Tabla Comparativa por Sucursal
+            </h4>
+            <p className="text-xs text-muted">
+              Resumen tabular de todas las sucursales separadas
+            </p>
+          </div>
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line text-xs font-semibold uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="py-3 pr-4">#</th>
-                  <th className="py-3 pr-4">Producto</th>
-                  <th className="py-3 pr-4">SKU / Variante</th>
-                  <th className="py-3 pr-4">Categoría</th>
-                  <th className="py-3 pr-4 text-center">Unidades Vendidas</th>
-                  <th className="py-3 text-right">Ingresos Generados</th>
+                  <th className="py-3 pr-4">Sucursal</th>
+                  <th className="py-3 pr-4 text-center">Pedidos</th>
+                  <th className="py-3 pr-4 text-center">Prendas</th>
+                  <th className="py-3 pr-4 text-right">Facturado</th>
+                  <th className="py-3 pr-4 text-right">Cobrado</th>
+                  <th className="py-3 pr-4 text-right">Por Cobrar</th>
+                  <th className="py-3 pr-4 text-center">% Ventas</th>
+                  <th className="py-3 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/60">
-                {data?.top_productos && data.top_productos.length > 0 ? (
-                  data.top_productos.map((prod, idx) => (
-                    <tr key={prod.id_producto} className="hover:bg-sand/40">
-                      <td className="py-3.5 pr-4 font-bold text-muted">
-                        {idx + 1}
-                      </td>
-                      <td className="py-3.5 pr-4 font-semibold text-ink">
-                        {prod.nombre}
-                      </td>
-                      <td className="py-3.5 pr-4 text-xs text-muted">
-                        <span className="font-mono">{prod.sku || '-'}</span>
-                        {(prod.color || prod.talla) && (
-                          <span className="ml-1 text-[0.7rem] text-muted">
-                            ({[prod.color, prod.talla].filter(Boolean).join(' / ')})
+                {data?.ventas_por_sucursal && data.ventas_por_sucursal.length > 0 ? (
+                  data.ventas_por_sucursal.map((suc) => {
+                    const totalGlobal = data?.resumen?.total_ventas || 1;
+                    const pct = Math.round((Number(suc.total_ventas) / totalGlobal) * 100);
+                    const isSelected = String(suc.id_sucursal) === String(idSucursal);
+
+                    return (
+                      <tr
+                        key={suc.id_sucursal}
+                        className={cn('hover:bg-sand/40', isSelected && 'bg-clay/5')}
+                      >
+                        <td className="py-3.5 pr-4">
+                          <p className="font-semibold text-ink">{suc.sucursal_nombre}</p>
+                          {suc.ciudad && <p className="text-xs text-muted">{suc.ciudad}</p>}
+                        </td>
+                        <td className="py-3.5 pr-4 text-center font-semibold text-ink">
+                          {suc.total_pedidos}
+                        </td>
+                        <td className="py-3.5 pr-4 text-center text-muted">
+                          {suc.total_piezas}
+                        </td>
+                        <td className="py-3.5 pr-4 text-right font-bold text-clay">
+                          {formatMoney(suc.total_ventas)}
+                        </td>
+                        <td className="py-3.5 pr-4 text-right font-semibold text-forest">
+                          {formatMoney(suc.total_cobrado)}
+                        </td>
+                        <td className="py-3.5 pr-4 text-right font-semibold">
+                          <span className={Number(suc.saldo_pendiente) > 0 ? 'text-danger' : 'text-forest'}>
+                            {formatMoney(suc.saldo_pendiente)}
                           </span>
-                        )}
-                      </td>
-                      <td className="py-3.5 pr-4 text-xs text-muted">
-                        <span className="rounded-md bg-sand px-2 py-0.5 font-medium">
-                          {prod.categoria}
-                        </span>
-                      </td>
-                      <td className="py-3.5 pr-4 text-center font-bold text-ink">
-                        {prod.total_unidades} pzas
-                      </td>
-                      <td className="py-3.5 text-right font-bold text-clay">
-                        {formatMoney(prod.total_ingresos)}
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="py-3.5 pr-4 text-center">
+                          <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-ink">
+                            {pct}%
+                          </span>
+                        </td>
+                        <td className="py-3.5 text-right">
+                          {isSelected ? (
+                            <button
+                              type="button"
+                              onClick={() => setIdSucursal('')}
+                              className="text-xs font-semibold text-muted hover:underline"
+                            >
+                              Quitar filtro
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setIdSucursal(String(suc.id_sucursal))}
+                              className="text-xs font-semibold text-clay hover:underline"
+                            >
+                              Ver sucursal
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-muted">
-                      No hay datos de productos vendidos en este periodo.
+                    <td colSpan={8} className="py-6 text-center text-xs text-muted">
+                      No hay datos de sucursales en este periodo.
                     </td>
                   </tr>
                 )}
@@ -806,303 +1001,104 @@ export default function ReportesPage() {
             </table>
           </div>
         </div>
-
-      {/* TAB 3: VENTAS POR SUCURSAL */}
-      <div className={cn('space-y-6', activeTab !== 'sucursales' && 'hidden print:block')}>
-          <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
-            <div className="border-b border-line pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div>
-                <h3 className="font-display text-lg font-semibold text-ink">
-                  Rendimiento Separado por Sucursal
-                </h3>
-                <p className="mt-0.5 text-xs text-muted">
-                  Comparativa de facturación, cobros en caja, piezas vendidas y saldo por sucursal
-                </p>
-              </div>
-              {idSucursal && (
-                <button
-                  type="button"
-                  onClick={() => setIdSucursal('')}
-                  className="text-xs font-semibold text-clay bg-sand px-3 py-1.5 rounded-xl hover:bg-sand/70 transition w-fit"
-                >
-                  Ver todas las sucursales
-                </button>
-              )}
-            </div>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {data?.ventas_por_sucursal?.map((suc) => {
-                const totalGlobal = data?.resumen?.total_ventas || 1;
-                const pct = Math.round((Number(suc.total_ventas) / totalGlobal) * 100);
-                const isSelected = String(suc.id_sucursal) === String(idSucursal);
-
-                return (
-                  <div
-                    key={suc.id_sucursal}
-                    className={cn(
-                      'rounded-2xl border p-5 transition',
-                      isSelected
-                        ? 'border-clay bg-clay/5 shadow-sm'
-                        : 'border-line bg-sand/30 hover:bg-sand/50',
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-clay/10 text-clay">
-                          <Store className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-ink">{suc.sucursal_nombre}</h4>
-                          <p className="text-xs text-muted">
-                            {suc.ciudad ? `${suc.ciudad} · ` : ''}{suc.total_pedidos} pedido(s)
-                          </p>
-                        </div>
-                      </div>
-                      <span className="rounded-full bg-clay/10 px-2 py-0.5 text-xs font-bold text-clay">
-                        {pct}%
-                      </span>
-                    </div>
-
-                    <div className="mt-4 border-t border-line/70 pt-3 space-y-2">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-xs text-muted">Total facturado:</span>
-                        <span className="font-display text-xl font-bold text-clay">
-                          {formatMoney(suc.total_ventas)}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="text-muted">Cobrado en caja:</span>
-                        <span className="font-semibold text-forest">
-                          {formatMoney(suc.total_cobrado)}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="text-muted">Saldo pendiente:</span>
-                        <span className={Number(suc.saldo_pendiente) > 0 ? 'font-semibold text-danger' : 'font-semibold text-forest'}>
-                          {formatMoney(suc.saldo_pendiente)}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="text-muted">Prendas vendidas:</span>
-                        <span className="font-semibold text-ink">{suc.total_piezas} piezas</span>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 border-t border-line/60 pt-3 flex items-center justify-between">
-                      {isSelected ? (
-                        <span className="text-xs font-bold text-forest">
-                          ✓ Sucursal filtrada actualmente
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setIdSucursal(String(suc.id_sucursal))}
-                          className="text-xs font-semibold text-clay hover:underline"
-                        >
-                          Filtrar solo esta sucursal →
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* TABLA COMPARATIVA DETALLADA DE SUCURSALES */}
-          <div className="rounded-2xl border border-line bg-paper p-5 shadow-soft">
-            <div className="border-b border-line pb-3">
-              <h4 className="font-display text-base font-semibold text-ink">
-                Tabla Comparativa por Sucursal
-              </h4>
-              <p className="text-xs text-muted">
-                Resumen tabular de todas las sucursales separadas
-              </p>
-            </div>
-
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-line text-xs font-semibold uppercase tracking-wider text-muted">
-                  <tr>
-                    <th className="py-3 pr-4">Sucursal</th>
-                    <th className="py-3 pr-4 text-center">Pedidos</th>
-                    <th className="py-3 pr-4 text-center">Prendas</th>
-                    <th className="py-3 pr-4 text-right">Facturado</th>
-                    <th className="py-3 pr-4 text-right">Cobrado</th>
-                    <th className="py-3 pr-4 text-right">Por Cobrar</th>
-                    <th className="py-3 pr-4 text-center">% Ventas</th>
-                    <th className="py-3 text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/60">
-                  {data?.ventas_por_sucursal && data.ventas_por_sucursal.length > 0 ? (
-                    data.ventas_por_sucursal.map((suc) => {
-                      const totalGlobal = data?.resumen?.total_ventas || 1;
-                      const pct = Math.round((Number(suc.total_ventas) / totalGlobal) * 100);
-                      const isSelected = String(suc.id_sucursal) === String(idSucursal);
-
-                      return (
-                        <tr
-                          key={suc.id_sucursal}
-                          className={cn('hover:bg-sand/40', isSelected && 'bg-clay/5')}
-                        >
-                          <td className="py-3.5 pr-4">
-                            <p className="font-semibold text-ink">{suc.sucursal_nombre}</p>
-                            {suc.ciudad && <p className="text-xs text-muted">{suc.ciudad}</p>}
-                          </td>
-                          <td className="py-3.5 pr-4 text-center font-semibold text-ink">
-                            {suc.total_pedidos}
-                          </td>
-                          <td className="py-3.5 pr-4 text-center text-muted">
-                            {suc.total_piezas}
-                          </td>
-                          <td className="py-3.5 pr-4 text-right font-bold text-clay">
-                            {formatMoney(suc.total_ventas)}
-                          </td>
-                          <td className="py-3.5 pr-4 text-right font-semibold text-forest">
-                            {formatMoney(suc.total_cobrado)}
-                          </td>
-                          <td className="py-3.5 pr-4 text-right font-semibold">
-                            <span className={Number(suc.saldo_pendiente) > 0 ? 'text-danger' : 'text-forest'}>
-                              {formatMoney(suc.saldo_pendiente)}
-                            </span>
-                          </td>
-                          <td className="py-3.5 pr-4 text-center">
-                            <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-ink">
-                              {pct}%
-                            </span>
-                          </td>
-                          <td className="py-3.5 text-right">
-                            {isSelected ? (
-                              <button
-                                type="button"
-                                onClick={() => setIdSucursal('')}
-                                className="text-xs font-semibold text-muted hover:underline"
-                              >
-                                Quitar filtro
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setIdSucursal(String(suc.id_sucursal))}
-                                className="text-xs font-semibold text-clay hover:underline"
-                              >
-                                Ver sucursal
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={8} className="py-6 text-center text-xs text-muted">
-                        No hay datos de sucursales en este periodo.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+      </div>
 
       {/* TAB 4: DETALLE DE PEDIDOS Y TRANSACCIONES */}
       <div className={cn('rounded-2xl border border-line bg-paper p-5 shadow-soft', activeTab !== 'detalle' && 'hidden print:block')}>
-          <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="font-display text-lg font-semibold text-ink">
-                Historial de Transacciones del Periodo
-              </h3>
-              <p className="mt-0.5 text-xs text-muted">
-                Listado detallado de pedidos para auditoría y arqueo
-              </p>
-            </div>
-
-            <div className="relative w-full sm:w-64 print:hidden">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-              <input
-                type="text"
-                placeholder="Buscar por folio o cliente..."
-                value={searchTable}
-                onChange={(e) => setSearchTable(e.target.value)}
-                className="w-full rounded-xl border border-line bg-sand py-1.5 pl-8 pr-3 text-xs text-ink focus:border-clay focus:outline-none"
-              />
-            </div>
+        <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="font-display text-lg font-semibold text-ink">
+              Historial de Transacciones del Periodo
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+              Listado detallado de pedidos para auditoría y arqueo
+            </p>
           </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-line font-semibold uppercase tracking-wider text-muted">
-                <tr>
-                  <th className="py-2.5 pr-3">Folio</th>
-                  <th className="py-2.5 pr-3">Fecha</th>
-                  <th className="py-2.5 pr-3">Cliente</th>
-                  <th className="py-2.5 pr-3">Sucursal</th>
-                  <th className="py-2.5 pr-3">Piezas</th>
-                  <th className="py-2.5 pr-3 text-right">Total</th>
-                  <th className="py-2.5 pr-3 text-right">Pagado</th>
-                  <th className="py-2.5 pr-3 text-right">Saldo</th>
-                  <th className="py-2.5 text-center">Estado</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line/50">
-                {filteredPedidos.length > 0 ? (
-                  filteredPedidos.map((ped) => (
-                    <tr key={ped.id_pedido} className="hover:bg-sand/30">
-                      <td className="py-2.5 pr-3 font-mono font-bold text-ink">
-                        {ped.folio}
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted">
-                        {formatDateTime(ped.fecha_pedido)}
-                      </td>
-                      <td className="py-2.5 pr-3 font-medium text-ink">
-                        {ped.cliente_nombre}
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted">
-                        {ped.sucursal_nombre}
-                      </td>
-                      <td className="py-2.5 pr-3 text-center text-muted">
-                        {ped.total_piezas}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right font-semibold text-ink">
-                        {formatMoney(ped.total)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right font-semibold text-emerald-700">
-                        {formatMoney(ped.total_pagado)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right font-semibold text-amber-700">
-                        {ped.saldo_pendiente > 0
-                          ? formatMoney(ped.saldo_pendiente)
-                          : '-'}
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <span
-                          className={cn(
-                            'inline-flex rounded-full px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wider',
-                            ped.estado === 'entregado'
-                              ? 'bg-emerald-50 text-emerald-800'
-                              : ped.estado === 'cancelado'
-                                ? 'bg-danger/10 text-danger'
-                                : 'bg-sand text-muted',
-                          )}
-                        >
-                          {ped.estado}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={9} className="py-6 text-center text-muted">
-                      No se encontraron transacciones coincidentes.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="relative w-full sm:w-64 print:hidden">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <input
+              type="text"
+              placeholder="Buscar por folio o cliente..."
+              value={searchTable}
+              onChange={(e) => setSearchTable(e.target.value)}
+              className="w-full rounded-xl border border-line bg-sand py-1.5 pl-8 pr-3 text-xs text-ink focus:border-clay focus:outline-none"
+            />
           </div>
         </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-line font-semibold uppercase tracking-wider text-muted">
+              <tr>
+                <th className="py-2.5 pr-3">Folio</th>
+                <th className="py-2.5 pr-3">Fecha</th>
+                <th className="py-2.5 pr-3">Cliente</th>
+                <th className="py-2.5 pr-3">Sucursal</th>
+                <th className="py-2.5 pr-3">Piezas</th>
+                <th className="py-2.5 pr-3 text-right">Total</th>
+                <th className="py-2.5 pr-3 text-right">Pagado</th>
+                <th className="py-2.5 pr-3 text-right">Saldo</th>
+                <th className="py-2.5 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/50">
+              {filteredPedidos.length > 0 ? (
+                filteredPedidos.map((ped) => (
+                  <tr key={ped.id_pedido} className="hover:bg-sand/30">
+                    <td className="py-2.5 pr-3 font-mono font-bold text-ink">
+                      {ped.folio}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted">
+                      {formatDateTime(ped.fecha_pedido)}
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium text-ink">
+                      {ped.cliente_nombre}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted">
+                      {ped.sucursal_nombre}
+                    </td>
+                    <td className="py-2.5 pr-3 text-center text-muted">
+                      {ped.total_piezas}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold text-ink">
+                      {formatMoney(ped.total)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold text-emerald-700">
+                      {formatMoney(ped.total_pagado)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold text-amber-700">
+                      {ped.saldo_pendiente > 0
+                        ? formatMoney(ped.saldo_pendiente)
+                        : '-'}
+                    </td>
+                    <td className="py-2.5 text-center">
+                      <span
+                        className={cn(
+                          'inline-flex rounded-full px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wider',
+                          ped.estado === 'entregado'
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : ped.estado === 'cancelado'
+                              ? 'bg-danger/10 text-danger'
+                              : 'bg-sand text-muted',
+                        )}
+                      >
+                        {ped.estado}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={9} className="py-6 text-center text-muted">
+                    No se encontraron transacciones coincidentes.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

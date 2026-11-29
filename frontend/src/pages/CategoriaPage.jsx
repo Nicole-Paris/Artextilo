@@ -147,7 +147,6 @@ export default function CategoriaPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">Categorías de Productos</h1>
-          <p className="text-sm text-muted">Gestiona las clasificaciones del catálogo artesanal</p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative w-full sm:w-64">
@@ -301,11 +300,10 @@ export default function CategoriaPage() {
                             ? setEstadoTarget(cat)
                             : updateEstado(cat, 'activo')
                         }
-                        className={`inline-block align-middle rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:cursor-not-allowed disabled:opacity-60 ${
-                          cat.estado === 'activo'
-                            ? 'bg-forest/10 text-forest'
-                            : 'bg-red-100 text-red-700'
-                        }`}
+                        className={`inline-block align-middle rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:cursor-not-allowed disabled:opacity-60 ${cat.estado === 'activo'
+                          ? 'bg-forest/10 text-forest'
+                          : 'bg-red-100 text-red-700'
+                          }`}
                       >
                         <option value="activo">Activo</option>
                         <option value="inactivo">Inactivo</option>

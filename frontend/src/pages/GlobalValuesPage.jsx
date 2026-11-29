@@ -441,7 +441,6 @@ export default function GlobalValuesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Valores Globales"
-        description="Configura los valores operativos y la identidad visual que usa el sistema."
       >
         <Button
           type="button"
@@ -643,7 +642,6 @@ export default function GlobalValuesPage() {
                       key={item.id_global_value}
                       label={valueLabel(item)}
                       htmlFor={inputId}
-                      hint={item.descripcion || undefined}
                     >
                       <div className="relative">
                         <input
@@ -750,7 +748,6 @@ export default function GlobalValuesPage() {
           <Field
             label="Identificador / Nombre"
             htmlFor="create-nombre"
-            hint="Se guardará en minúsculas con guiones bajos (ej. dias_tolerancia_apartado)."
             required
           >
             <input
@@ -789,7 +786,6 @@ export default function GlobalValuesPage() {
           <Field
             label="Descripción explicativa"
             htmlFor="create-descripcion"
-            hint="Explica para qué sirve este parámetro dentro del sistema (opcional)."
           >
             <input
               id="create-descripcion"

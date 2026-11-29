@@ -418,7 +418,6 @@ export default function ProductosPage() {
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <h1 className="font-display text-2xl font-bold text-ink">Catálogo de Productos</h1>
-              <p className="text-sm text-muted">Administra los artículos, prendas y variantes de la tienda</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
               <div className="relative w-full sm:w-56">
@@ -686,11 +685,10 @@ export default function ProductosPage() {
                                 updateEstado(prod, 'activo');
                               }
                             }}
-                            className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${
-                              prod.estado === 'activo'
+                            className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${prod.estado === 'activo'
                                 ? 'bg-forest/10 text-forest'
                                 : 'bg-red-100 text-red-700'
-                            }`}
+                              }`}
                           >
                             <option value="activo">Activo</option>
                             <option value="inactivo">Inactivo</option>
@@ -898,11 +896,10 @@ export default function ProductosPage() {
                                   ? setCategoryEstadoTarget(cat)
                                   : updateCategoryEstado(cat, 'activo')
                               }
-                              className={`inline-block align-middle rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:cursor-not-allowed disabled:opacity-60 ${
-                                cat.estado === 'activo'
+                              className={`inline-block align-middle rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:cursor-not-allowed disabled:opacity-60 ${cat.estado === 'activo'
                                   ? 'bg-forest/10 text-forest'
                                   : 'bg-red-100 text-red-700'
-                              }`}
+                                }`}
                             >
                               <option value="activo">Activo</option>
                               <option value="inactivo">Inactivo</option>

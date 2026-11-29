@@ -222,7 +222,7 @@ export default function ClientesPage() {
       .map((field) => [
         field,
         fieldErrors[field] ??
-          ((touched[field] || submitAttempted) ? validationErrors[field] : undefined),
+        ((touched[field] || submitAttempted) ? validationErrors[field] : undefined),
       ])
       .filter(([, message]) => Boolean(message)),
   );
@@ -276,9 +276,9 @@ export default function ClientesPage() {
 
       setSuccess(
         response.message ||
-          (editing
-            ? 'Cliente actualizado correctamente'
-            : 'Cliente registrado correctamente'),
+        (editing
+          ? 'Cliente actualizado correctamente'
+          : 'Cliente registrado correctamente'),
       );
       setModalOpen(false);
       await loadClientes();
@@ -332,7 +332,6 @@ export default function ClientesPage() {
     <div>
       <PageHeader
         title="Clientes"
-        description="Agenda de clientes de Artextilo."
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -599,7 +598,6 @@ export default function ClientesPage() {
               label="Teléfono"
               htmlFor="cliente-telefono"
               error={visibleFieldErrors.telefono}
-              hint="Solo dígitos, de 10 a 15."
             >
               <input
                 id="cliente-telefono"

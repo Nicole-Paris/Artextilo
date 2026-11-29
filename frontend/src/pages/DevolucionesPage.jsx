@@ -408,7 +408,6 @@ export default function DevolucionesPage({ embedded = false }) {
       {!embedded ? (
         <PageHeader
           title="Devoluciones"
-          description="Consulta y registra devoluciones asociadas a los pedidos."
         >
           <Button onClick={abrirRegistro}>
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -419,7 +418,6 @@ export default function DevolucionesPage({ embedded = false }) {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center mb-6">
           <div>
             <h2 className="font-display text-2xl font-bold text-ink">Devoluciones de Pedidos</h2>
-            <p className="text-sm text-muted">Consulta y registra devoluciones de dinero asociadas a los pedidos.</p>
           </div>
           <Button onClick={abrirRegistro}>
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -792,7 +790,6 @@ export default function DevolucionesPage({ embedded = false }) {
               label="Motivo"
               htmlFor="devolucion-motivo"
               error={visibleFieldErrors.motivo}
-              hint={`${form.motivo.length}/255`}
             >
               <textarea
                 id="devolucion-motivo"

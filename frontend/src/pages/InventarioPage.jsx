@@ -247,7 +247,6 @@ export default function InventarioPage() {
             Control de Inventario y Movimientos
           </h1>
           <p className="text-sm text-muted">
-            Existencias en tiempo real por sucursal, alertas de stock y trazabilidad de prendas
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -349,22 +348,20 @@ export default function InventarioPage() {
           <button
             type="button"
             onClick={() => setActiveTab('existencias')}
-            className={`pb-3 text-sm font-semibold transition ${
-              activeTab === 'existencias'
+            className={`pb-3 text-sm font-semibold transition ${activeTab === 'existencias'
                 ? 'border-b-2 border-clay text-clay'
                 : 'text-muted hover:text-ink'
-            }`}
+              }`}
           >
             Existencias por Sucursal
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('movimientos')}
-            className={`pb-3 text-sm font-semibold transition ${
-              activeTab === 'movimientos'
+            className={`pb-3 text-sm font-semibold transition ${activeTab === 'movimientos'
                 ? 'border-b-2 border-clay text-clay'
                 : 'text-muted hover:text-ink'
-            }`}
+              }`}
           >
             Historial de Movimientos
           </button>
@@ -372,9 +369,8 @@ export default function InventarioPage() {
       </div>
 
       <div
-        className={`grid grid-cols-1 gap-3 ${
-          activeTab === 'existencias' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-        }`}
+        className={`grid grid-cols-1 gap-3 ${activeTab === 'existencias' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          }`}
       >
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -488,13 +484,12 @@ export default function InventarioPage() {
 
                       <td className="px-6 py-4 whitespace-nowrap text-center">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${
-                            item.estado_stock === 'agotado'
+                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${item.estado_stock === 'agotado'
                               ? 'bg-red-100 text-red-800'
                               : item.estado_stock === 'bajo_stock'
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-forest/10 text-forest'
-                          }`}
+                            }`}
                         >
                           {item.stock_actual} pzas
                           {item.estado_stock === 'agotado' && ' (Agotado)'}
@@ -591,11 +586,10 @@ export default function InventarioPage() {
 
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${
-                            mov.tipo === 'entrada'
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${mov.tipo === 'entrada'
                               ? 'bg-forest/10 text-forest'
                               : 'bg-red-100 text-red-700'
-                          }`}
+                            }`}
                         >
                           {mov.tipo === 'entrada' ? (
                             <ArrowUpRight className="h-3 w-3" />
@@ -619,9 +613,8 @@ export default function InventarioPage() {
 
                       <td className="px-6 py-4 whitespace-nowrap text-center">
                         <span
-                          className={`font-mono text-sm font-bold ${
-                            mov.tipo === 'entrada' ? 'text-forest' : 'text-red-600'
-                          }`}
+                          className={`font-mono text-sm font-bold ${mov.tipo === 'entrada' ? 'text-forest' : 'text-red-600'
+                            }`}
                         >
                           {mov.tipo === 'entrada' ? `+${mov.cantidad}` : `-${mov.cantidad}`}
                         </span>
@@ -685,11 +678,10 @@ export default function InventarioPage() {
                     motivo: MOTIVOS_ENTRADA[0],
                   }))
                 }
-                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                  formMovimiento.tipo === 'entrada'
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${formMovimiento.tipo === 'entrada'
                     ? 'bg-forest text-white shadow-sm'
                     : 'border border-line bg-white text-muted hover:bg-sand'
-                }`}
+                  }`}
               >
                 <ArrowUpRight className="h-4 w-4" /> Entrada (+)
               </button>
@@ -703,11 +695,10 @@ export default function InventarioPage() {
                       motivo: MOTIVOS_SALIDA[0],
                     }))
                   }
-                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                    formMovimiento.tipo === 'salida'
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${formMovimiento.tipo === 'salida'
                       ? 'bg-danger text-white shadow-sm'
                       : 'border border-line bg-white text-muted hover:bg-sand'
-                  }`}
+                    }`}
                 >
                   <ArrowDownRight className="h-4 w-4" /> Salida (-)
                 </button>

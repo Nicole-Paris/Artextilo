@@ -138,7 +138,6 @@ export default function Dashboard() {
     <div>
       <PageHeader
         title="Inicio"
-        description="Resumen operativo general, estado de pedidos, inventario y accesos directos."
       />
 
       {error && (
@@ -203,7 +202,6 @@ export default function Dashboard() {
               Resumen operativo
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Un vistazo al estado general de la tienda.
             </p>
           </div>
           <Link
@@ -218,7 +216,6 @@ export default function Dashboard() {
         <div className="mt-4 grid gap-5 lg:grid-cols-2">
           <SectionCard
             title="Pedidos por estado"
-            description="Distribución actual de los pedidos registrados."
             to="/pedidos"
             linkLabel="Abrir pedidos"
           >
@@ -246,7 +243,6 @@ export default function Dashboard() {
 
           <SectionCard
             title="Inventario"
-            description="Existencias y alertas de la sucursal."
             to="/inventario"
             linkLabel="Abrir inventario"
           >
@@ -280,7 +276,6 @@ export default function Dashboard() {
 
           <SectionCard
             title="Cajas abiertas"
-            description="Turnos activos y efectivo esperado."
             to="/caja"
             linkLabel="Abrir caja"
           >
@@ -314,7 +309,6 @@ export default function Dashboard() {
 
           <SectionCard
             title="Últimos cortes"
-            description="Cierres recientes de caja."
             to="/caja"
             linkLabel="Ver historial"
           >
