@@ -14,8 +14,8 @@ export class ApiError extends Error {
     return new ApiError(404, message);
   }
 
-  static conflict(message) {
-    return new ApiError(409, message);
+  static conflict(message, details = undefined) {
+    return new ApiError(409, message, details);
   }
 
   static unauthorized(message = 'No autorizado') {

@@ -3,6 +3,7 @@ import { requireRole } from '../../middlewares/authMiddleware.js';
 
 import {
   create,
+  destroy,
   getLogoHandler,
   index,
   show,
@@ -21,5 +22,6 @@ router.get('/:id', show);
 router.put('/logo', requireRole('administrador'), updateLogoHandler);
 router.post('/', requireRole('administrador'), create);
 router.put('/:id', requireRole('administrador'), update);
+router.delete('/:id', requireRole('administrador'), destroy);
 
 export default router;

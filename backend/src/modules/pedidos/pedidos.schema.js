@@ -84,7 +84,7 @@ const servicioPayloadSchema = z.object({
     .number()
     .min(0, 'El precio del servicio no puede ser negativo')
     .default(0),
-  imagen: optionalText(500000, 'La imagen del servicio es demasiado grande'),
+  imagen: optionalText(10000000, 'La imagen del servicio es demasiado grande'),
 });
 
 export const pedidoCreatePayloadSchema = z.object({

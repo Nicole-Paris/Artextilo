@@ -5,6 +5,7 @@ import {
 
 import {
   createGlobalValue,
+  deleteGlobalValue,
   getGlobalValue,
   getLogo,
   listGlobalValues,
@@ -62,6 +63,17 @@ export async function update(req, res) {
     success: true,
     data: value,
     message: 'Valor global actualizado correctamente',
+  });
+}
+
+export async function destroy(req, res) {
+  const id = globalValueIdSchema.parse(req.params.id);
+  const value = await deleteGlobalValue(id, req.user?.id_empleado);
+
+  res.json({
+    success: true,
+    data: value,
+    message: 'Valor global eliminado correctamente',
   });
 }
 

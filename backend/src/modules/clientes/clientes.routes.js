@@ -3,6 +3,7 @@ import { requireRole } from '../../middlewares/authMiddleware.js';
 import {
   destroy,
   index,
+  restore,
   show,
   store,
   update,
@@ -11,16 +12,15 @@ import {
 
 const router = Router();
 
-// Consultar y registrar clientes permitido para todos (empleados, cajeras, supervisores, admin)
+// Consultar, registrar, actualizar y dar de baja clientes permitido para todos (empleados, cajeras, supervisores, admin)
 router.get('/', index);
 router.get('/:id', show);
 router.post('/', store);
+router.put('/:id', update);
+router.delete('/:id', destroy);
+router.post('/:id/restore', restore);
 
-// Actualizar datos de cliente permitido a supervisor y administrador
-router.put('/:id', requireRole('administrador', 'supervisor', 'gerente'), update);
-
-// Asignación de crédito y eliminación exclusiva de administrador
+// Asignación de crédito exclusiva de administrador
 router.patch('/:id/credito', requireRole('administrador'), updateCredito);
-router.delete('/:id', requireRole('administrador'), destroy);
 
 export default router;

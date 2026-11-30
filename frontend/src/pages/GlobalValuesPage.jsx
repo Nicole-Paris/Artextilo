@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image as ImageIcon,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Settings,
+  Trash2,
   Upload,
 } from 'lucide-react';
 
 import Alert from '../components/Alert.jsx';
 import Button from '../components/Button.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import Field, { inputClass } from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -138,6 +141,21 @@ export default function GlobalValuesPage() {
     valor: '',
     descripcion: '',
   });
+
+  const [modalEditOpen, setModalEditOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editForm, setEditForm] = useState({
+    tipo: 'ventas',
+    tipoCustom: '',
+    nombre: '',
+    valor: '',
+    descripcion: '',
+  });
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [savedLogo, setSavedLogo] = useState(
     () => localStorage.getItem('artextilo_logo') || DEFAULT_LOGO,
@@ -388,6 +406,93 @@ export default function GlobalValuesPage() {
     }
   }
 
+  function openEditModal(item) {
+    setEditingItem(item);
+    const isCustomTipo = !availableCategories.includes(item.tipo);
+    setEditForm({
+      tipo: isCustomTipo ? 'otro' : item.tipo,
+      tipoCustom: isCustomTipo ? item.tipo : '',
+      nombre: item.nombre,
+      valor: item.valor ?? '',
+      descripcion: item.descripcion ?? '',
+    });
+    setEditError('');
+    setModalEditOpen(true);
+  }
+
+  async function handleEditSubmit(e) {
+    e.preventDefault();
+    if (!editingItem) return;
+    setEditError('');
+
+    const resolvedTipo =
+      editForm.tipo === 'otro'
+        ? editForm.tipoCustom.trim().toLowerCase().replace(/[\s-]+/g, '_')
+        : editForm.tipo.trim().toLowerCase();
+
+    if (!resolvedTipo) {
+      setEditError('Indica la categoría o tipo del valor global.');
+      return;
+    }
+
+    if (resolvedTipo === 'seguridad' || resolvedTipo === 'empresa') {
+      setEditError('Esa categoría no está disponible.');
+      return;
+    }
+
+    const rawNombre = editForm.nombre
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_')
+      .replace(/[^a-z0-9_]/g, '');
+
+    if (!rawNombre) {
+      setEditError('Ingresa un nombre o identificador válido.');
+      return;
+    }
+
+    const rawValor = editForm.valor.trim();
+    if (!rawValor) {
+      setEditError('El valor no puede estar vacío.');
+      return;
+    }
+
+    setEditing(true);
+    try {
+      await globalValuesApi.update(editingItem.id_global_value, {
+        tipo: resolvedTipo,
+        nombre: rawNombre,
+        valor: rawValor,
+        descripcion: editForm.descripcion.trim() || null,
+      });
+
+      setSuccess(`Valor global "${rawNombre}" actualizado correctamente.`);
+      setModalEditOpen(false);
+      setEditingItem(null);
+      await loadValues();
+    } catch (err) {
+      setEditError(err.message || 'Error al actualizar el valor global.');
+    } finally {
+      setEditing(false);
+    }
+  }
+
+  async function handleDeleteGlobalValue() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await globalValuesApi.remove(deleteTarget.id_global_value);
+      setSuccess(`Valor global "${deleteTarget.nombre}" eliminado correctamente.`);
+      setDeleteTarget(null);
+      await loadValues();
+    } catch (err) {
+      setError(err.message || 'Error al eliminar el valor global.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   async function handleSave(event) {
     event.preventDefault();
 
@@ -634,12 +739,52 @@ export default function GlobalValuesPage() {
                   const inputId = `global-value-${item.id_global_value}`;
 
                   return (
-                    <Field
+                    <div
                       key={item.id_global_value}
-                      label={valueLabel(item)}
-                      htmlFor={inputId}
+                      className="flex flex-col justify-between rounded-xl border border-line/70 bg-sand/20 p-4 transition-colors hover:border-line"
                     >
-                      <div className="relative">
+                      <div>
+                        <div className="mb-1.5 flex items-start justify-between gap-2">
+                          <div>
+                            <label
+                              htmlFor={inputId}
+                              className="block text-sm font-semibold text-ink cursor-pointer"
+                            >
+                              {valueLabel(item)}
+                            </label>
+                            <span className="font-mono text-[11px] text-muted">
+                              {item.nombre}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Editar parámetro completo"
+                              onClick={() => openEditModal(item)}
+                              className="rounded-lg p-1 text-muted hover:bg-paper hover:text-ink transition-colors border border-transparent hover:border-line"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="sr-only">Editar {valueLabel(item)}</span>
+                            </button>
+                            <button
+                              type="button"
+                              title="Eliminar parámetro"
+                              onClick={() => setDeleteTarget(item)}
+                              className="rounded-lg p-1 text-muted hover:bg-danger/10 hover:text-danger transition-colors border border-transparent hover:border-danger/20"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="sr-only">Eliminar {valueLabel(item)}</span>
+                            </button>
+                          </div>
+                        </div>
+                        {item.descripcion && (
+                          <p className="mb-2.5 text-xs text-muted leading-relaxed line-clamp-2">
+                            {item.descripcion}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="relative mt-2">
                         <input
                           id={inputId}
                           type={numeric ? 'number' : 'text'}
@@ -662,7 +807,7 @@ export default function GlobalValuesPage() {
                           </span>
                         )}
                       </div>
-                    </Field>
+                    </div>
                   );
                 })}
               </div>
@@ -818,6 +963,151 @@ export default function GlobalValuesPage() {
           </div>
         </form>
       </Modal>
+
+      {/* MODAL: EDITAR VALOR GLOBAL */}
+      <Modal
+        open={modalEditOpen}
+        onClose={() => !editing && setModalEditOpen(false)}
+        title="Editar valor global"
+        description="Modifica la categoría, identificador, valor o descripción de este parámetro."
+      >
+        <form onSubmit={handleEditSubmit} className="space-y-4">
+          {editError && <Alert>{editError}</Alert>}
+
+          <Field label="Categoría / Tipo" htmlFor="edit-tipo" required>
+            <select
+              id="edit-tipo"
+              value={editForm.tipo}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, tipo: e.target.value }))
+              }
+              className={inputClass()}
+            >
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {formatTipoLabel(cat)}
+                </option>
+              ))}
+              <option value="otro">+ Nueva categoría personalizada...</option>
+            </select>
+          </Field>
+
+          {editForm.tipo === 'otro' && (
+            <Field
+              label="Nombre de la nueva categoría"
+              htmlFor="edit-tipo-custom"
+              required
+            >
+              <input
+                id="edit-tipo-custom"
+                type="text"
+                placeholder="ej. envios, facturacion, pedidos"
+                value={editForm.tipoCustom}
+                onChange={(e) =>
+                  setEditForm((prev) => ({
+                    ...prev,
+                    tipoCustom: e.target.value,
+                  }))
+                }
+                className={inputClass()}
+                required
+              />
+            </Field>
+          )}
+
+          <Field
+            label="Identificador / Nombre"
+            htmlFor="edit-nombre"
+            required
+          >
+            <input
+              id="edit-nombre"
+              type="text"
+              placeholder="ej. dias_tolerancia_apartado"
+              value={editForm.nombre}
+              onChange={(e) =>
+                setEditForm((prev) => ({
+                  ...prev,
+                  nombre: e.target.value,
+                }))
+              }
+              className={inputClass()}
+              required
+            />
+          </Field>
+
+          <Field label="Valor" htmlFor="edit-valor" required>
+            <input
+              id="edit-valor"
+              type="text"
+              placeholder="ej. 15"
+              value={editForm.valor}
+              onChange={(e) =>
+                setEditForm((prev) => ({
+                  ...prev,
+                  valor: e.target.value,
+                }))
+              }
+              className={inputClass()}
+              required
+            />
+          </Field>
+
+          <Field
+            label="Descripción explicativa"
+            htmlFor="edit-descripcion"
+          >
+            <input
+              id="edit-descripcion"
+              type="text"
+              placeholder="ej. Días máximos para liquidar y recoger una prenda apartada."
+              value={editForm.descripcion}
+              onChange={(e) =>
+                setEditForm((prev) => ({
+                  ...prev,
+                  descripcion: e.target.value,
+                }))
+              }
+              className={inputClass()}
+            />
+          </Field>
+
+          <div className="mt-6 flex items-center justify-end gap-3 pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setModalEditOpen(false)}
+              disabled={editing}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              loading={editing}
+              className="bg-clay text-white hover:bg-clay/90"
+            >
+              <Save className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Guardar cambios
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* DIÁLOGO CONFIRMACIÓN: ELIMINAR VALOR GLOBAL */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Eliminar valor global"
+        message={
+          deleteTarget
+            ? `¿Estás seguro de que deseas eliminar el parámetro «${valueLabel(deleteTarget)}» (${deleteTarget.nombre})? Esta acción lo dará de baja de la base de datos.`
+            : ''
+        }
+        confirmLabel="Eliminar parámetro"
+        variant="danger"
+        loading={deleting}
+        onConfirm={handleDeleteGlobalValue}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
