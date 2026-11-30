@@ -48,6 +48,9 @@ export async function request(path, options = {}) {
     const error = new Error(errorMessage);
     error.status = response.status;
     error.details = body?.details;
+    if (body?.cliente_eliminado) {
+      error.cliente_eliminado = body.cliente_eliminado;
+    }
     throw error;
   }
 

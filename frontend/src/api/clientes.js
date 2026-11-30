@@ -43,4 +43,8 @@ export const clientesApi = {
   remove(id) {
     return request(`/clientes/${id}`, { method: 'DELETE' });
   },
+
+  restore(id) {
+    return request(`/clientes/${id}/restore`, { method: 'POST' });
+  },
 };

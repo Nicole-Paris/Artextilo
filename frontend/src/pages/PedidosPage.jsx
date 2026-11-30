@@ -3,20 +3,25 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   CircleDollarSign,
+  Eye,
+  Image as ImageIcon,
+  Package,
   Plus,
   Receipt,
   RefreshCw,
   RotateCcw,
   Search,
   ShoppingBag,
-  Wallet,
-  UserPlus,
+  Upload,
   User,
-  Package,
+  UserPlus,
+  Wallet,
+  X,
 } from 'lucide-react';
 import DevolucionesPage from './DevolucionesPage.jsx';
 import Alert from '../components/Alert.jsx';
 import Button from '../components/Button.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Field, { inputClass } from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
@@ -48,6 +53,47 @@ const ESTADOS_PAGO = [
   { value: 'pendiente', label: 'Pendiente' },
   { value: 'liquidado', label: 'Liquidado' },
 ];
+
+function processServiceImageFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      return reject(
+        new Error(
+          'El archivo seleccionado debe ser una imagen válida (PNG, JPG, WebP).',
+        ),
+      );
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 1200;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          if (width > height) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          } else {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const format = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        resolve(canvas.toDataURL(format, 0.85));
+      };
+      img.onerror = () => reject(new Error('No se pudo procesar la imagen seleccionada.'));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(new Error('Error al leer el archivo.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 function getEstadosPosibles(pedido) {
   if (!pedido || ['cancelado', 'entregado'].includes(pedido.estado)) {
@@ -316,8 +362,11 @@ export default function PedidosPage() {
   const [clienteSearchOpen, setClienteSearchOpen] = useState(false);
 
   const [activeProductoDropdown, setActiveProductoDropdown] = useState(null);
+  const [viewingImageModal, setViewingImageModal] = useState(null);
 
   const [quickClienteModalOpen, setQuickClienteModalOpen] = useState(false);
+  const [reactivarTarget, setReactivarTarget] = useState(null);
+  const [reactivandoCliente, setReactivandoCliente] = useState(false);
   const [quickClienteForm, setQuickClienteForm] = useState({
     nombre: '',
     apellido_paterno: '',
@@ -486,17 +535,35 @@ export default function PedidosPage() {
   useEffect(() => {
     async function loadCatalogs() {
       try {
-        const [clientesRes, empleadosRes, sucursalesRes] = await Promise.all([
-          clientesApi.list(),
-          empleadosApi.list(),
-          sucursalesApi.list(),
-        ]);
+        const clientesRes = await clientesApi.list();
         setClientes(clientesRes.data || []);
-        setEmpleados((empleadosRes.data || []).filter((item) => item.estado === 'activo'));
-        setSucursales(sucursalesRes.data || []);
-      } catch (requestError) {
-        console.error('Error al cargar catálogos de pedidos:', requestError);
+      } catch (err) {
+        console.error('Error al cargar clientes:', err);
       }
+
+      try {
+        const sucursalesRes = await sucursalesApi.list();
+        setSucursales(sucursalesRes.data || []);
+      } catch (err) {
+        console.error('Error al cargar sucursales:', err);
+      }
+
+      let emps = [];
+      try {
+        const empleadosRes = await empleadosApi.list();
+        emps = (empleadosRes.data || []).filter((item) => item.estado === 'activo');
+      } catch {
+        try {
+          const raw = localStorage.getItem('artextilo_empleado');
+          if (raw) {
+            const currentEmp = JSON.parse(raw);
+            if (currentEmp?.id_empleado) {
+              emps = [currentEmp];
+            }
+          }
+        } catch { }
+      }
+      setEmpleados(emps);
     }
 
     loadCatalogs();
@@ -871,9 +938,35 @@ export default function PedidosPage() {
       seleccionarCliente(nuevo);
       setQuickClienteModalOpen(false);
     } catch (err) {
+      const clienteEliminado = err.cliente_eliminado || err.details?.cliente_eliminado;
+      if (clienteEliminado) {
+        setReactivarTarget(clienteEliminado);
+        return;
+      }
       setQuickClienteError(err.message || 'Error al registrar el cliente');
     } finally {
       setQuickClienteLoading(false);
+    }
+  }
+
+  async function handleConfirmReactivarCliente() {
+    if (!reactivarTarget) return;
+    setReactivandoCliente(true);
+    try {
+      const resp = await clientesApi.restore(reactivarTarget.id_cliente);
+      const clienteReactivado = resp.data;
+      setClientes((prev) => {
+        const sinEl = prev.filter((c) => c.id_cliente !== clienteReactivado.id_cliente);
+        return [clienteReactivado, ...sinEl];
+      });
+      seleccionarCliente(clienteReactivado);
+      setReactivarTarget(null);
+      setQuickClienteModalOpen(false);
+    } catch (err) {
+      setQuickClienteError(err.message || 'Error al reactivar cliente');
+      setReactivarTarget(null);
+    } finally {
+      setReactivandoCliente(false);
     }
   }
 
@@ -1003,6 +1096,7 @@ export default function PedidosPage() {
           descripcion: '',
           cantidad: 1,
           precio: 0,
+          imagen: null,
         },
       ],
     }));
@@ -1015,6 +1109,16 @@ export default function PedidosPage() {
         itemIndex === index ? { ...servicio, [field]: value } : servicio,
       ),
     }));
+  }
+
+  async function handleServicioImageChange(index, file) {
+    if (!file) return;
+    try {
+      const dataUrl = await processServiceImageFile(file);
+      handleServicioChange(index, 'imagen', dataUrl);
+    } catch (err) {
+      setCreateError(err.message || 'Error al procesar la imagen del servicio');
+    }
   }
 
   function handleRemoveServicio(index) {
@@ -1168,6 +1272,7 @@ export default function PedidosPage() {
           descripcion: servicio.descripcion.trim(),
           cantidad: Number(servicio.cantidad) || 1,
           precio: Number(servicio.precio) || 0,
+          imagen: servicio.imagen || null,
         })),
         pago_inicial: pagoInicial,
       });
@@ -1438,7 +1543,7 @@ export default function PedidosPage() {
           <PageHeader
             title="Pedidos"
           >
-            <Button onClick={abrirNuevoPedido} disabled={empleados.length === 0}>
+            <Button onClick={abrirNuevoPedido}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Nuevo pedido
             </Button>
@@ -1561,7 +1666,7 @@ export default function PedidosPage() {
                 title="No hay pedidos que coincidan"
                 description="Cambia los filtros o registra el primer pedido para empezar a vender."
                 action={
-                  <Button onClick={abrirNuevoPedido} disabled={empleados.length === 0}>
+                  <Button onClick={abrirNuevoPedido}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     Nuevo pedido
                   </Button>
@@ -1789,7 +1894,7 @@ export default function PedidosPage() {
             <form id="form-nuevo-pedido" className="space-y-6" onSubmit={handleCrearPedido}>
               {createError && <Alert>{createError}</Alert>}
 
-              {empleados.length === 0 && (
+              {empleados.length === 0 && !empleadoActual?.id_empleado && (
                 <Alert>
                   <p className="font-semibold">No hay empleados activos.</p>
                   <p className="mt-1">
@@ -2179,72 +2284,146 @@ export default function PedidosPage() {
                     {createForm.servicios.map((servicio, index) => (
                       <div
                         key={index}
-                        className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[8rem_1fr_6rem_7rem_auto] sm:items-end"
+                        className="rounded-xl border border-line p-3 space-y-3 bg-sand/10"
                       >
-                        <Field label="Tipo" htmlFor={`servicio-tipo-${index}`}>
-                          <select
-                            id={`servicio-tipo-${index}`}
-                            className={inputClass()}
-                            value={servicio.tipo}
-                            onChange={(event) =>
-                              handleServicioChange(index, 'tipo', event.target.value)
-                            }
+                        <div className="grid gap-2 sm:grid-cols-[8rem_1fr_6rem_7rem_auto] sm:items-end">
+                          <Field label="Tipo" htmlFor={`servicio-tipo-${index}`}>
+                            <select
+                              id={`servicio-tipo-${index}`}
+                              className={inputClass()}
+                              value={servicio.tipo}
+                              onChange={(event) =>
+                                handleServicioChange(index, 'tipo', event.target.value)
+                              }
+                            >
+                              <option value="bordado">Bordado</option>
+                              <option value="diseno">Diseño</option>
+                            </select>
+                          </Field>
+
+                          <Field label="Descripción" htmlFor={`servicio-desc-${index}`}>
+                            <input
+                              id={`servicio-desc-${index}`}
+                              type="text"
+                              maxLength={200}
+                              className={inputClass()}
+                              value={servicio.descripcion}
+                              onChange={(event) =>
+                                handleServicioChange(index, 'descripcion', event.target.value)
+                              }
+                              placeholder={
+                                servicio.tipo === 'diseno'
+                                  ? 'Ej. Vectorización de logotipo, boceto para playera…'
+                                  : 'Nombre, iniciales, diseño…'
+                              }
+                            />
+                          </Field>
+
+                          <Field label="Cantidad" htmlFor={`servicio-cantidad-${index}`}>
+                            <input
+                              id={`servicio-cantidad-${index}`}
+                              type="number"
+                              min="1"
+                              step="1"
+                              className={inputClass()}
+                              value={servicio.cantidad}
+                              onChange={(event) =>
+                                handleServicioChange(index, 'cantidad', event.target.value)
+                              }
+                            />
+                          </Field>
+
+                          <Field label="Precio" htmlFor={`servicio-precio-${index}`}>
+                            <input
+                              id={`servicio-precio-${index}`}
+                              type="number"
+                              min="0"
+                              step="1"
+                              className={inputClass()}
+                              value={servicio.precio}
+                              onChange={(event) =>
+                                handleServicioChange(index, 'precio', event.target.value)
+                              }
+                            />
+                          </Field>
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger hover:bg-danger/10"
+                            onClick={() => handleRemoveServicio(index)}
                           >
-                            <option value="bordado">Bordado</option>
-                            <option value="diseno">Diseño</option>
-                          </select>
-                        </Field>
+                            Quitar
+                          </Button>
+                        </div>
 
-                        <Field label="Descripción" htmlFor={`servicio-desc-${index}`}>
-                          <input
-                            id={`servicio-desc-${index}`}
-                            type="text"
-                            maxLength={200}
-                            className={inputClass()}
-                            value={servicio.descripcion}
-                            onChange={(event) =>
-                              handleServicioChange(index, 'descripcion', event.target.value)
-                            }
-                            placeholder="Nombre, iniciales, diseño…"
-                          />
-                        </Field>
-
-                        <Field label="Cantidad" htmlFor={`servicio-cantidad-${index}`}>
-                          <input
-                            id={`servicio-cantidad-${index}`}
-                            type="number"
-                            min="1"
-                            step="1"
-                            className={inputClass()}
-                            value={servicio.cantidad}
-                            onChange={(event) =>
-                              handleServicioChange(index, 'cantidad', event.target.value)
-                            }
-                          />
-                        </Field>
-
-                        <Field label="Precio" htmlFor={`servicio-precio-${index}`}>
-                          <input
-                            id={`servicio-precio-${index}`}
-                            type="number"
-                            min="0"
-                            step="1"
-                            className={inputClass()}
-                            value={servicio.precio}
-                            onChange={(event) =>
-                              handleServicioChange(index, 'precio', event.target.value)
-                            }
-                          />
-                        </Field>
-
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-danger hover:bg-danger/10"
-                          onClick={() => handleRemoveServicio(index)}
-                        >
-                          Quitar
-                        </Button>
+                        {/* Adjuntar imagen cuando el servicio es de diseño */}
+                        {servicio.tipo === 'diseno' && (
+                          <div className="pt-2 border-t border-line/60">
+                            {servicio.imagen ? (
+                              <div className="flex items-center gap-3 bg-paper p-2.5 rounded-xl border border-line">
+                                <img
+                                  src={servicio.imagen}
+                                  alt="Boceto o diseño adjunto"
+                                  className="h-14 w-14 rounded-lg object-cover border border-line shadow-sm cursor-pointer hover:opacity-90 transition"
+                                  onClick={() => setViewingImageModal(servicio.imagen)}
+                                  title="Clic para ver en tamaño completo"
+                                />
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                                    <ImageIcon className="h-4 w-4 text-clay" />
+                                    Imagen de diseño adjunta
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewingImageModal(servicio.imagen)}
+                                    className="text-[11px] text-clay hover:underline mt-0.5 block"
+                                  >
+                                    Ver imagen completa
+                                  </button>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <label className="cursor-pointer text-xs font-medium text-clay hover:text-clay/80 px-2.5 py-1 rounded-lg border border-clay/30 hover:bg-clay/5 transition">
+                                    Cambiar
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="sr-only"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) handleServicioImageChange(index, file);
+                                      }}
+                                    />
+                                  </label>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-danger hover:bg-danger/10 p-1.5 h-auto rounded-lg"
+                                    onClick={() => handleServicioChange(index, 'imagen', null)}
+                                    title="Quitar imagen"
+                                  >
+                                    <X className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <label className="flex items-center justify-center gap-2.5 rounded-xl border border-dashed border-clay/40 bg-clay/5 hover:bg-clay/10 p-3 cursor-pointer transition text-clay hover:text-clay/90 text-xs font-semibold">
+                                <Upload className="h-4 w-4 text-clay" />
+                                <span>Agregar imagen o boceto de referencia para este diseño (PNG, JPG, WebP)</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="sr-only"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleServicioImageChange(index, file);
+                                  }}
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -2675,15 +2854,39 @@ export default function PedidosPage() {
                       {detail.servicios.map((servicio) => (
                         <div
                           key={servicio.id_pedido_servicio}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm"
+                          className="flex flex-col gap-2 rounded-xl border border-line p-3 text-sm bg-sand/10"
                         >
-                          <span className="font-semibold capitalize text-ink">
-                            {servicio.tipo}
-                          </span>
-                          <span className="text-muted">{servicio.descripcion}</span>
-                          <span className="font-semibold">
-                            {servicio.cantidad} × {formatMoney(servicio.precio)}
-                          </span>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold capitalize text-ink">
+                              {servicio.tipo}
+                            </span>
+                            <span className="text-muted flex-1 mx-2">{servicio.descripcion}</span>
+                            <span className="font-semibold">
+                              {servicio.cantidad} × {formatMoney(servicio.precio)}
+                            </span>
+                          </div>
+                          {servicio.imagen && (
+                            <div className="flex items-center gap-3 pt-2 border-t border-line/60">
+                              <img
+                                src={servicio.imagen}
+                                alt="Imagen del diseño"
+                                className="h-12 w-12 rounded-lg object-cover border border-line cursor-pointer hover:opacity-90 transition shadow-sm"
+                                onClick={() => setViewingImageModal(servicio.imagen)}
+                                title="Clic para ampliar"
+                              />
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-muted">Diseño adjunto:</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingImageModal(servicio.imagen)}
+                                  className="text-xs font-semibold text-clay hover:underline inline-flex items-center gap-1"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  Ver diseño completo
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -3306,6 +3509,56 @@ export default function PedidosPage() {
                 </label>
               </div>
             </form>
+          </Modal>
+
+          <ConfirmDialog
+            open={Boolean(reactivarTarget)}
+            title="Reactivar cliente"
+            message={
+              reactivarTarget
+                ? `El cliente «${[reactivarTarget.nombre, reactivarTarget.apellido_paterno, reactivarTarget.apellido_materno].filter(Boolean).join(' ')}» con teléfono ${reactivarTarget.telefono} ya había sido registrado anteriormente y fue dado de baja. ¿Deseas volver a poner su estado como activo y asociarlo a este pedido?`
+                : ''
+            }
+            confirmLabel="Reactivar cliente"
+            variant="primary"
+            loading={reactivandoCliente}
+            onConfirm={handleConfirmReactivarCliente}
+            onCancel={() => setReactivarTarget(null)}
+          />
+
+          <Modal
+            open={Boolean(viewingImageModal)}
+            onClose={() => setViewingImageModal(null)}
+            title="Imagen del diseño"
+            size="lg"
+          >
+            {viewingImageModal && (
+              <div className="space-y-4">
+                <div className="max-h-[70vh] overflow-auto rounded-xl border border-line bg-charcoal/5 p-2 flex items-center justify-center">
+                  <img
+                    src={viewingImageModal}
+                    alt="Diseño en grande"
+                    className="max-h-[65vh] max-w-full rounded-lg object-contain shadow-sm"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <a
+                    href={viewingImageModal}
+                    download="diseno-pedido.jpg"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-clay text-white hover:bg-clay/90 transition shadow-sm"
+                  >
+                    Descargar imagen
+                  </a>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setViewingImageModal(null)}
+                  >
+                    Cerrar
+                  </Button>
+                </div>
+              </div>
+            )}
           </Modal>
         </>
       ) : (

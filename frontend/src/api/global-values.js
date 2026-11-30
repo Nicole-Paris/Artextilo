@@ -32,6 +32,12 @@ export const globalValuesApi = {
     });
   },
 
+  remove(id) {
+    return request(`/global-values/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
   getLogo() {
     return request('/global-values/logo');
   },

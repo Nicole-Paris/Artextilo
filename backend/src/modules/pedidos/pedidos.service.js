@@ -1,6 +1,9 @@
 import { pool } from '../../config/db.js';
 import { ApiError } from '../../lib/ApiError.js';
 
+// Asegurar que la columna imagen en pedido_servicio sea LONGTEXT para almacenar diseños base64
+pool.execute('ALTER TABLE pedido_servicio MODIFY COLUMN imagen LONGTEXT NULL').catch(() => {});
+
 const BASE_PEDIDO_SELECT = `
   SELECT
     p.id_pedido,

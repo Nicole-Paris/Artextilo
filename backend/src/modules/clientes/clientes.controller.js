@@ -8,6 +8,7 @@ import {
   deleteCliente,
   getCliente,
   listClientes,
+  restoreCliente,
   setCreditoCliente,
   updateCliente,
 } from './clientes.service.js';
@@ -52,4 +53,10 @@ export async function destroy(req, res) {
   const id = clienteIdSchema.parse(req.params.id);
   const cliente = await deleteCliente(id, req.user?.id_empleado);
   res.json({ data: cliente, message: 'Cliente eliminado correctamente' });
+}
+
+export async function restore(req, res) {
+  const id = clienteIdSchema.parse(req.params.id);
+  const cliente = await restoreCliente(id, req.user?.id_empleado);
+  res.json({ data: cliente, message: 'Cliente reactivado correctamente' });
 }
