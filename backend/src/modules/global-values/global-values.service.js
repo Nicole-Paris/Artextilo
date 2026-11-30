@@ -124,6 +124,24 @@ export async function updateGlobalValue(
   return getGlobalValue(id);
 }
 
+export async function deleteGlobalValue(id, userId = null) {
+  const globalValue = await getGlobalValue(id);
+
+  if (['logo_empresa', 'moneda'].includes(globalValue.nombre)) {
+    throw ApiError.badRequest('No se puede eliminar un valor global del sistema');
+  }
+
+  await pool.execute(
+    `UPDATE global_values
+     SET deleted_at = NOW(),
+         deleted_by = ?
+     WHERE id_global_value = ?`,
+    [userId || null, id],
+  );
+
+  return globalValue;
+}
+
 export async function getLogo() {
   try {
     const [rows] = await pool.execute(

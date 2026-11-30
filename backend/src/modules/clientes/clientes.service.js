@@ -84,6 +84,7 @@ export async function createCliente(payload, userId = null) {
     es_frecuente = true,
     tiene_credito = false,
     limite_credito = 0,
+    reactivar = false,
   } = payload;
 
   const [existing] = await pool.execute(
@@ -100,6 +101,67 @@ export async function createCliente(payload, userId = null) {
       );
     }
     return getCliente(existingClient.id_cliente);
+  }
+
+  const [deletedExisting] = await pool.execute(
+    `SELECT id_cliente, nombre, apellido_paterno, apellido_materno, telefono, es_frecuente
+     FROM cliente
+     WHERE telefono = ? AND deleted_at IS NOT NULL
+     ORDER BY id_cliente DESC
+     LIMIT 1`,
+    [telefono],
+  );
+
+  if (deletedExisting.length > 0) {
+    const deletedClient = deletedExisting[0];
+    if (reactivar) {
+      await pool.execute(
+        `UPDATE cliente
+         SET deleted_at = NULL,
+             deleted_by = NULL,
+             nombre = ?,
+             apellido_paterno = ?,
+             apellido_materno = COALESCE(?, ''),
+             correo = ?,
+             direccion = ?,
+             ciudad = ?,
+             estado_republica = ?,
+             codigo_postal = ?,
+             es_frecuente = 1,
+             updated_by = ?
+         WHERE id_cliente = ?`,
+        [
+          nombre,
+          apellido_paterno,
+          apellido_materno ?? '',
+          correo ?? null,
+          direccion ?? null,
+          ciudad ?? null,
+          estado_republica ?? null,
+          codigo_postal ?? null,
+          userId || null,
+          deletedClient.id_cliente,
+        ],
+      );
+      return getCliente(deletedClient.id_cliente);
+    }
+
+    const nombreCompleto = [deletedClient.nombre, deletedClient.apellido_paterno, deletedClient.apellido_materno]
+      .filter(Boolean)
+      .join(' ');
+    const err = ApiError.conflict('Existe un cliente registrado con este teléfono que fue dado de baja anteriormente.', {
+      cliente_eliminado: {
+        id_cliente: deletedClient.id_cliente,
+        nombre: nombreCompleto,
+        telefono: deletedClient.telefono,
+      },
+    });
+    err.cliente_eliminado = {
+      id_cliente: deletedClient.id_cliente,
+      nombre: nombreCompleto,
+      telefono: deletedClient.telefono,
+    };
+    throw err;
   }
 
   const [result] = await pool.execute(
@@ -219,4 +281,21 @@ export async function deleteCliente(id, userId = null) {
   );
 
   return { id_cliente: id };
+}
+
+export async function restoreCliente(id, userId = null) {
+  const [rows] = await pool.execute(
+    'SELECT id_cliente FROM cliente WHERE id_cliente = ? AND deleted_at IS NOT NULL LIMIT 1',
+    [id],
+  );
+  if (rows.length === 0) {
+    throw ApiError.notFound('Cliente no encontrado o no ha sido dado de baja');
+  }
+
+  await pool.execute(
+    'UPDATE cliente SET deleted_at = NULL, deleted_by = NULL, es_frecuente = 1, updated_by = ? WHERE id_cliente = ?',
+    [userId || null, id],
+  );
+
+  return getCliente(id);
 }

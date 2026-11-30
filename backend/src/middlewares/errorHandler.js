@@ -27,6 +27,7 @@ export function errorHandler(error, req, res, next) {
       error: error.message,
       message: error.message,
       ...(error.details ? { details: error.details } : {}),
+      ...(error.cliente_eliminado ? { cliente_eliminado: error.cliente_eliminado } : {}),
     });
   }
 

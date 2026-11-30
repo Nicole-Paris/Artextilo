@@ -6,11 +6,13 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import { clientesApi } from '../api/clientes.js';
 import Alert from '../components/Alert.jsx';
 import Button from '../components/Button.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Field, { inputClass } from '../components/Field.jsx';
 import IconButton from '../components/IconButton.jsx';
@@ -140,6 +142,10 @@ export default function ClientesPage() {
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [reactivarTarget, setReactivarTarget] = useState(null);
+  const [reactivando, setReactivando] = useState(false);
 
   const [success, setSuccess] = useState('');
 
@@ -283,7 +289,13 @@ export default function ClientesPage() {
       setModalOpen(false);
       await loadClientes();
     } catch (requestError) {
-      if (requestError.details) {
+      const clienteEliminado =
+        requestError.cliente_eliminado || requestError.details?.cliente_eliminado;
+      if (clienteEliminado) {
+        setReactivarTarget(clienteEliminado);
+        return;
+      }
+      if (Array.isArray(requestError.details)) {
         const nextErrors = {};
         for (const detail of requestError.details) {
           nextErrors[detail.field] = detail.message;
@@ -313,6 +325,38 @@ export default function ClientesPage() {
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleConfirmReactivar() {
+    if (!reactivarTarget) return;
+    setReactivando(true);
+    try {
+      const response = await clientesApi.restore(reactivarTarget.id_cliente);
+      setSuccess(response.message || 'Cliente reactivado correctamente con estado activo');
+      setReactivarTarget(null);
+      setModalOpen(false);
+      await loadClientes();
+    } catch (err) {
+      setFormError(err.message || 'Error al reactivar cliente');
+      setReactivarTarget(null);
+    } finally {
+      setReactivando(false);
+    }
+  }
+
+  async function handleDeleteCliente() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await clientesApi.remove(deleteTarget.id_cliente);
+      setSuccess(`Cliente ${fullName(deleteTarget)} dado de baja correctamente.`);
+      setDeleteTarget(null);
+      await loadClientes();
+    } catch (err) {
+      setError(err?.message || 'No se pudo dar de baja al cliente.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -456,6 +500,12 @@ export default function ClientesPage() {
                             variant="edit"
                             onClick={() => openEdit(cliente)}
                           />
+                          <IconButton
+                            label={`Dar de baja a ${fullName(cliente)}`}
+                            icon={Trash2}
+                            variant="delete"
+                            onClick={() => setDeleteTarget(cliente)}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -491,6 +541,12 @@ export default function ClientesPage() {
                       icon={Pencil}
                       variant="edit"
                       onClick={() => openEdit(cliente)}
+                    />
+                    <IconButton
+                      label={`Dar de baja a ${fullName(cliente)}`}
+                      icon={Trash2}
+                      variant="delete"
+                      onClick={() => setDeleteTarget(cliente)}
                     />
                   </div>
                 </article>
@@ -815,6 +871,36 @@ export default function ClientesPage() {
           </fieldset>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Dar de baja cliente"
+        message={
+          deleteTarget
+            ? `¿Estás seguro de que deseas dar de baja al cliente «${fullName(deleteTarget)}»? El cliente ya no aparecerá en el listado activo.`
+            : ''
+        }
+        confirmLabel="Dar de baja"
+        variant="danger"
+        loading={deleting}
+        onConfirm={handleDeleteCliente}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(reactivarTarget)}
+        title="Reactivar cliente frecuente"
+        message={
+          reactivarTarget
+            ? `El cliente «${fullName(reactivarTarget)}» con teléfono ${reactivarTarget.telefono} ya había sido registrado anteriormente y fue dado de baja. ¿Deseas volver a poner su estado como activo?`
+            : ''
+        }
+        confirmLabel="Reactivar cliente"
+        variant="primary"
+        loading={reactivando}
+        onConfirm={handleConfirmReactivar}
+        onCancel={() => setReactivarTarget(null)}
+      />
 
     </div>
   );

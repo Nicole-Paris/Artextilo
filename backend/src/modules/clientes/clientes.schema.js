@@ -66,6 +66,7 @@ export const clientePayloadSchema = z.object({
   tiene_credito: z.boolean().optional(),
   limite_credito: z.unknown().optional(),
   es_frecuente: z.boolean().optional().default(true),
+  reactivar: z.boolean().optional(),
 }).superRefine((payload, ctx) => {
   if (payload.tiene_credito === false) return;
   if (payload.tiene_credito === true || payload.limite_credito !== undefined) {
