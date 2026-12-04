@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { RotateCcw, Search } from 'lucide-react';
 import { cajaApi } from '../api/caja.js';
 import { devolucionesApi } from '../api/devoluciones.js';
 import { pedidosApi } from '../api/pedidos.js';
@@ -277,11 +277,6 @@ export default function DevolucionesPage({ embedded = false }) {
     setTouched({});
   }
 
-  function abrirRegistro() {
-    resetForm();
-    setCreateOpen(true);
-  }
-
   function cerrarRegistro() {
     if (saving) return;
     setCreateOpen(false);
@@ -364,25 +359,12 @@ export default function DevolucionesPage({ embedded = false }) {
 
   return (
     <div>
-      {!embedded ? (
-        <PageHeader
-          title="Devoluciones"
-        >
-          <Button onClick={abrirRegistro}>
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Registrar devolución
-          </Button>
-        </PageHeader>
-      ) : (
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center mb-6">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-ink">Devoluciones de Pedidos</h2>
-          </div>
-          <Button onClick={abrirRegistro}>
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Registrar devolución
-          </Button>
+      {embedded ? (
+        <div className="mb-6">
+          <h2 className="font-display text-2xl font-bold text-ink">Devoluciones de Pedidos</h2>
         </div>
+      ) : (
+        <PageHeader title="Devoluciones" />
       )}
 
       {error && (
@@ -466,15 +448,6 @@ export default function DevolucionesPage({ embedded = false }) {
             />
           </Field>
 
-          <Button
-            variant="secondary"
-            onClick={loadDevoluciones}
-            loading={loading}
-            className="shrink-0 px-3"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Actualizar
-          </Button>
         </div>
       </div>
 
@@ -489,8 +462,7 @@ export default function DevolucionesPage({ embedded = false }) {
           <EmptyState
             icon={RotateCcw}
             title="No hay devoluciones que coincidan"
-            description="Cambia los filtros o registra una devolución para empezar."
-            action={<Button onClick={abrirRegistro}>Registrar devolución</Button>}
+            description="Los registros de devolución aparecerán aquí."
           />
         ) : (
           <div>
@@ -765,7 +737,7 @@ export default function DevolucionesPage({ embedded = false }) {
               />
             </Field>
 
-            {form.metodo === 'efectivo' && idEmpleadoSesion && (
+            {Boolean(form.metodo === 'efectivo' && idEmpleadoSesion) && (
               checkingCaja ? (
                 <p className="text-sm text-muted">Verificando caja abierta…</p>
               ) : cajaError ? (
