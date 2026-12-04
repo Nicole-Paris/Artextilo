@@ -29,7 +29,7 @@ export function canManageInventario(empleado) {
 }
 
 export function canManageDevoluciones(empleado) {
-  return isSupervisorOrAdmin(empleado);
+  return isAdmin(empleado);
 }
 
 export function canApplyDiscount(empleado) {

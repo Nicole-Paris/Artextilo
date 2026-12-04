@@ -35,7 +35,12 @@ import { sucursalesApi } from '../api/sucursales.js';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import { cn } from '../lib/cn.js';
 import { formatDateTime, formatMoney } from '../lib/format.js';
-import { canApplyDiscount, isCashier, isSupervisorOrAdmin } from '../lib/roles.js';
+import {
+  canApplyDiscount,
+  canManageDevoluciones,
+  isCashier,
+  isSupervisorOrAdmin,
+} from '../lib/roles.js';
 
 const MAYOREO_MINIMO = 12;
 const MAYOREO_PORCENTAJE = 10;
@@ -95,6 +100,35 @@ function processServiceImageFile(file) {
   });
 }
 
+function puedeEditarPedido(pedido) {
+  return Boolean(pedido && ['pendiente', 'en_proceso'].includes(pedido.estado) && !pedido.es_venta_directa);
+}
+
+function crearFirmaEdicionPedido(
+  formulario,
+  aplicarDescuentoManual,
+  incluirPagoAdicional = false,
+) {
+  const formularioNormalizado = { ...formulario };
+  if (!incluirPagoAdicional) {
+    formularioNormalizado.pago_inicial = {
+      ...formulario.pago_inicial,
+      monto: '',
+      metodo_pago: 'efectivo',
+      referencia: '',
+    };
+  }
+  return JSON.stringify({ formulario: formularioNormalizado, aplicarDescuentoManual });
+}
+
+function toDateTimeLocal(value) {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'));
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (part) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function getEstadosPosibles(pedido) {
   if (!pedido || ['cancelado', 'entregado'].includes(pedido.estado)) {
     return [];
@@ -105,32 +139,17 @@ function getEstadosPosibles(pedido) {
   const saldoPendiente = Number(
     pedido.saldo_pendiente ?? (Number(pedido.total || 0) - totalPagado),
   );
+  const siguienteEstado = {
+    pendiente: { value: 'en_proceso', label: 'En proceso' },
+    en_proceso: { value: 'terminado', label: 'Terminado' },
+    terminado: { value: 'entregado', label: 'Entregado' },
+  }[pedido.estado];
 
-  const tieneAnticipo = totalPagado >= anticipoRequerido;
-  const estaLiquidado = saldoPendiente <= 0;
+  if (!siguienteEstado) return [];
+  if (pedido.estado === 'pendiente' && totalPagado < anticipoRequerido) return [];
+  if (siguienteEstado.value === 'entregado' && saldoPendiente > 0) return [];
 
-  const posibles = [];
-
-  if (pedido.estado === 'pendiente') {
-    if (tieneAnticipo) {
-      posibles.push({ value: 'en_proceso', label: 'En proceso' });
-      posibles.push({ value: 'terminado', label: 'Terminado' });
-    }
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  } else if (pedido.estado === 'en_proceso') {
-    posibles.push({ value: 'terminado', label: 'Terminado' });
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  } else if (pedido.estado === 'terminado') {
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  }
-
-  return posibles;
+  return [siguienteEstado];
 }
 
 const ORIGENES = [
@@ -311,7 +330,8 @@ export default function PedidosPage() {
     }
   }, []);
 
-  const canDevoluciones = isSupervisorOrAdmin(empleadoActual);
+  const canDevoluciones = canManageDevoluciones(empleadoActual);
+  const puedeAutorizarDevolucionCancelacion = isSupervisorOrAdmin(empleadoActual);
   const puedeAplicarDescuento = canApplyDiscount(empleadoActual);
   const rawTab = searchParams.get('tab') === 'devoluciones' ? 'devoluciones' : 'pedidos';
   const activeTab = canDevoluciones && rawTab === 'devoluciones' ? 'devoluciones' : 'pedidos';
@@ -352,6 +372,10 @@ export default function PedidosPage() {
   const [inventario, setInventario] = useState([]);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingPedidoId, setEditingPedidoId] = useState(null);
+  const [editingPedidoEstado, setEditingPedidoEstado] = useState(null);
+  const [totalPagadoEdicion, setTotalPagadoEdicion] = useState(0);
+  const [firmaEdicionInicial, setFirmaEdicionInicial] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_FORM);
   const [createError, setCreateError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -624,8 +648,9 @@ export default function PedidosPage() {
   }, [createOpen, createForm.id_sucursal]);
 
   useEffect(() => {
-    const idEmpleadoCaja =
-      createForm.pago_inicial.id_empleado || createForm.id_empleado;
+    const idEmpleadoCaja = editingPedidoId
+      ? resolveDefaultContext().idEmpleado || createForm.id_empleado
+      : createForm.pago_inicial.id_empleado || createForm.id_empleado;
 
     if (!createOpen || !idEmpleadoCaja) {
       setCajaAbierta(null);
@@ -651,7 +676,13 @@ export default function PedidosPage() {
     return () => {
       active = false;
     };
-  }, [createOpen, createForm.id_empleado, createForm.pago_inicial.id_empleado]);
+  }, [
+    createOpen,
+    editingPedidoId,
+    createForm.id_empleado,
+    createForm.pago_inicial.id_empleado,
+    resolveDefaultContext,
+  ]);
 
   useEffect(() => {
     if (!pagoTarget) {
@@ -748,7 +779,9 @@ export default function PedidosPage() {
         : Number(createForm.costo_envio || 0);
     const total = Math.max(subtotal - descuento + costoEnvio, 0);
     const anticipo = Math.ceil((total * ANTICIPO_PORCENTAJE) / 100);
-    const montoInicial = Number(createForm.pago_inicial.monto || 0);
+    const montoInicial =
+      (editingPedidoId ? totalPagadoEdicion : 0) +
+      Number(createForm.pago_inicial.monto || 0);
 
     return {
       productosDetalle,
@@ -773,6 +806,8 @@ export default function PedidosPage() {
     createForm.forma_entrega,
     createForm.costo_envio,
     createForm.pago_inicial.monto,
+    editingPedidoId,
+    totalPagadoEdicion,
     aplicarDescuentoManual,
     productosDisponibles,
     matchProductoFromText,
@@ -782,6 +817,52 @@ export default function PedidosPage() {
     createForm.pago_inicial.id_empleado ||
     createForm.id_empleado ||
     resolveDefaultContext().idEmpleado;
+
+  const anticipoPendienteEdicion = Math.max(
+    totals.anticipo - totalPagadoEdicion,
+    0,
+  );
+  const requierePagoAdicionalEdicion = Boolean(
+    editingPedidoId &&
+      editingPedidoEstado === 'en_proceso' &&
+      anticipoPendienteEdicion > 0,
+  );
+  const hayCambiosEnEdicion = Boolean(
+    editingPedidoId &&
+      firmaEdicionInicial &&
+      firmaEdicionInicial !== crearFirmaEdicionPedido(
+        createForm,
+        aplicarDescuentoManual,
+        requierePagoAdicionalEdicion,
+      ),
+  );
+  const montoPagoAdicionalEdicion = Number(createForm.pago_inicial.monto || 0);
+  const pagoAdicionalErrors = {};
+  if (requierePagoAdicionalEdicion) {
+    if (!createForm.pago_inicial.monto) {
+      pagoAdicionalErrors.monto = 'Ingresa el monto que se registrara como pago adicional.';
+    } else if (!/^\d+$/.test(createForm.pago_inicial.monto)) {
+      pagoAdicionalErrors.monto = 'Ingresa un monto entero usando solo digitos.';
+    } else if (montoPagoAdicionalEdicion < anticipoPendienteEdicion) {
+      pagoAdicionalErrors.monto = `El pago adicional debe cubrir al menos ${formatMoney(anticipoPendienteEdicion)}.`;
+    } else if (montoPagoAdicionalEdicion > totals.total - totalPagadoEdicion) {
+      pagoAdicionalErrors.monto = 'El pago adicional no puede exceder el saldo pendiente actualizado.';
+    }
+
+    if (
+      createForm.pago_inicial.metodo_pago === 'transferencia' &&
+      !createForm.pago_inicial.referencia.trim()
+    ) {
+      pagoAdicionalErrors.referencia = 'La referencia es obligatoria para transferencias.';
+    }
+    if (!effectiveEmpleadoId) {
+      pagoAdicionalErrors.empleado = 'No se pudo detectar el empleado de la sesion.';
+    }
+    if (!checkingCaja && !cajaAbierta) {
+      pagoAdicionalErrors.caja = 'El empleado debe tener una caja abierta para registrar el pago.';
+    }
+  }
+  const pagoAdicionalInvalido = Object.values(pagoAdicionalErrors).some(Boolean);
 
   const createPagoErrors = {};
   if (totals.total > 0) {
@@ -822,6 +903,10 @@ export default function PedidosPage() {
 
   function abrirNuevoPedido() {
     const { idEmpleado, idSucursal } = resolveDefaultContext();
+    setEditingPedidoId(null);
+    setEditingPedidoEstado(null);
+    setTotalPagadoEdicion(0);
+    setFirmaEdicionInicial(null);
 
     setCreateForm({
       ...EMPTY_FORM,
@@ -838,6 +923,75 @@ export default function PedidosPage() {
     setCreateError('');
     setCreatePagoTouched({});
     setCreateOpen(true);
+  }
+
+  function prepararEdicionPedido(pedido) {
+    if (!puedeEditarPedido(pedido)) return;
+    const cliente = clientes.find((item) => Number(item.id_cliente) === Number(pedido.id_cliente));
+    const aplicarDescuentoManualInicial = pedido.descuento_tipo === 'manual';
+    const idEmpleadoPago = resolveDefaultContext().idEmpleado || String(pedido.id_empleado);
+    const formularioEdicion = {
+      ...EMPTY_FORM,
+      id_cliente: String(pedido.id_cliente),
+      cliente_texto: cliente ? formatClienteOption(cliente) : pedido.cliente_nombre || '',
+      id_empleado: String(pedido.id_empleado),
+      id_sucursal: String(pedido.id_sucursal),
+      origen: pedido.origen,
+      condicion_pago: pedido.condicion_pago,
+      forma_entrega: pedido.forma_entrega,
+      direccion_entrega: pedido.direccion_entrega || '',
+      costo_envio: String(pedido.costo_envio || 0),
+      fecha_entrega_prometida: toDateTimeLocal(pedido.fecha_entrega_prometida),
+      descuento_tipo: pedido.descuento_tipo,
+      descuento_monto: String(pedido.descuento_monto || 0),
+      descuento_motivo: pedido.descuento_motivo || '',
+      id_descuento_autoriza: String(pedido.id_descuento_autoriza || ''),
+      observaciones: pedido.observaciones || '',
+      productos: (pedido.detalles || []).map((detalle) => ({
+        id_producto: String(detalle.id_producto),
+        producto_texto: [detalle.producto_nombre, detalle.producto_color, detalle.producto_talla]
+          .filter(Boolean)
+          .join(' ? '),
+        cantidad: String(detalle.cantidad),
+      })),
+      servicios: (pedido.servicios || []).map((servicio) => ({
+        tipo: servicio.tipo,
+        descripcion: servicio.descripcion,
+        cantidad: String(servicio.cantidad),
+        precio: String(servicio.precio),
+        imagen: servicio.imagen || null,
+      })),
+      pago_inicial: {
+        monto: '',
+        metodo_pago: 'efectivo',
+        referencia: '',
+        id_empleado: idEmpleadoPago,
+      },
+    };
+    setEditingPedidoId(pedido.id_pedido);
+    setEditingPedidoEstado(pedido.estado);
+    setTotalPagadoEdicion(Number(pedido.total_pagado || 0));
+    setCreateForm(formularioEdicion);
+    setAplicarDescuentoManual(aplicarDescuentoManualInicial);
+    setFirmaEdicionInicial(
+      crearFirmaEdicionPedido(formularioEdicion, aplicarDescuentoManualInicial),
+    );
+    setCreateError('');
+    setCreatePagoTouched({});
+    setCreateOpen(true);
+    cerrarDetalle();
+  }
+
+  async function abrirEdicionPedido(pedido) {
+    if (!puedeEditarPedido(pedido)) return;
+    try {
+      const response = pedido.detalles && pedido.servicios
+        ? { data: pedido }
+        : await pedidosApi.get(pedido.id_pedido);
+      prepararEdicionPedido(response.data);
+    } catch (requestError) {
+      setError(requestError.message || 'No se pudo cargar el pedido para editarlo.');
+    }
   }
 
   function handleToggleDescuentoManual(activo) {
@@ -1132,6 +1286,15 @@ export default function PedidosPage() {
   async function handleCrearPedido(event) {
     event.preventDefault();
 
+    if (editingPedidoId && !hayCambiosEnEdicion) return;
+    if (requierePagoAdicionalEdicion && (pagoAdicionalInvalido || checkingCaja)) {
+      setCreateError(
+        Object.values(pagoAdicionalErrors).find(Boolean) ||
+          'Espera a que se verifique la caja antes de guardar el pedido.',
+      );
+      return;
+    }
+
     const fallbackContext = resolveDefaultContext();
     const idEmpleadoFinal = createForm.id_empleado || fallbackContext.idEmpleado;
     const idSucursalFinal = createForm.id_sucursal || fallbackContext.idSucursal;
@@ -1139,6 +1302,11 @@ export default function PedidosPage() {
       clientes.find((item) => String(item.id_cliente) === String(createForm.id_cliente)) ??
       matchClienteFromText(createForm.cliente_texto);
     const clienteTextoLimpio = createForm.cliente_texto.trim();
+
+    if (editingPedidoId && !createForm.id_cliente) {
+      setCreateError('Selecciona un cliente registrado para actualizar el pedido.');
+      return;
+    }
 
     if (!matchedCliente && !clienteTextoLimpio) {
       setCreateError('Escribe el nombre o teléfono del cliente.');
@@ -1202,7 +1370,7 @@ export default function PedidosPage() {
     }
 
     let pagoInicial = null;
-    if (totals.total > 0) {
+    if (!editingPedidoId && totals.total > 0) {
       if (hasCreatePagoErrors) {
         setCreatePagoTouched({
           monto: true,
@@ -1229,8 +1397,22 @@ export default function PedidosPage() {
       setCreateError('');
       setSuccess('');
 
-      await pedidosApi.create({
-        id_cliente: matchedCliente ? Number(matchedCliente.id_cliente) : null,
+      let idClientePayload = null;
+      if (editingPedidoId) {
+        idClientePayload = Number(createForm.id_cliente);
+      } else if (matchedCliente) {
+        idClientePayload = Number(matchedCliente.id_cliente);
+      }
+
+      let descuentoMonto = 0;
+      if (totals.descuentoTipo === 'manual') {
+        descuentoMonto = Number(createForm.descuento_monto) || 0;
+      } else if (totals.descuentoTipo === 'mayoreo') {
+        descuentoMonto = totals.descuentoMayoreo;
+      }
+
+      const pedidoPayload = {
+        id_cliente: idClientePayload,
         cliente_nombre: matchedCliente ? undefined : clienteTextoLimpio,
         id_empleado: Number(idEmpleadoFinal),
         id_sucursal: Number(idSucursalFinal),
@@ -1249,12 +1431,7 @@ export default function PedidosPage() {
           ? createForm.fecha_entrega_prometida.replace('T', ' ')
           : null,
         descuento_tipo: totals.descuentoTipo,
-        descuento_monto:
-          totals.descuentoTipo === 'manual'
-            ? Number(createForm.descuento_monto) || 0
-            : totals.descuentoTipo === 'mayoreo'
-              ? totals.descuentoMayoreo
-              : 0,
+        descuento_monto: descuentoMonto,
         descuento_motivo:
           totals.descuentoTipo === 'manual'
             ? createForm.descuento_motivo.trim()
@@ -1275,11 +1452,32 @@ export default function PedidosPage() {
           precio: Number(servicio.precio) || 0,
           imagen: servicio.imagen || null,
         })),
-        pago_inicial: pagoInicial,
-      });
+        pago_adicional: requierePagoAdicionalEdicion
+          ? {
+            monto: montoPagoAdicionalEdicion,
+            metodo_pago: createForm.pago_inicial.metodo_pago,
+            referencia:
+              createForm.pago_inicial.metodo_pago === 'transferencia'
+                ? createForm.pago_inicial.referencia.trim()
+                : null,
+            id_empleado: Number(effectiveEmpleadoId),
+          }
+          : undefined,
+      };
 
-      setSuccess('Pedido creado correctamente.');
+      if (editingPedidoId) {
+        await pedidosApi.update(editingPedidoId, pedidoPayload);
+        setSuccess('Pedido actualizado correctamente.');
+      } else {
+        await pedidosApi.create({ ...pedidoPayload, pago_inicial: pagoInicial });
+        setSuccess('Pedido creado correctamente.');
+      }
+
       setCreateOpen(false);
+      setEditingPedidoId(null);
+      setEditingPedidoEstado(null);
+      setTotalPagadoEdicion(0);
+      setFirmaEdicionInicial(null);
       await loadPedidos();
     } catch (requestError) {
       setCreateError(requestError.message);
@@ -1737,6 +1935,15 @@ export default function PedidosPage() {
                               >
                                 Ver
                               </Button>
+                              {puedeEditarPedido(pedido) && (pedido.descuento_tipo !== 'manual' || puedeAplicarDescuento) && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => abrirEdicionPedido(pedido)}
+                                >
+                                  Editar
+                                </Button>
+                              )}
                               {puedeCobrar(pedido) && (
                                 <Button
                                   variant="secondary"
@@ -1823,6 +2030,11 @@ export default function PedidosPage() {
                         <Button variant="secondary" size="sm" onClick={() => abrirDetalle(pedido)}>
                           Ver
                         </Button>
+                        {puedeEditarPedido(pedido) && (pedido.descuento_tipo !== 'manual' || puedeAplicarDescuento) && (
+                          <Button variant="secondary" size="sm" onClick={() => abrirEdicionPedido(pedido)}>
+                            Editar
+                          </Button>
+                        )}
                         {puedeCobrar(pedido) && (
                           <Button size="sm" onClick={() => abrirPago(pedido)}>
                             Pago
@@ -1865,8 +2077,10 @@ export default function PedidosPage() {
           <Modal
             open={createOpen}
             onClose={() => !saving && setCreateOpen(false)}
-            title="Nuevo pedido"
-            description="Captura productos, servicios, entrega y el pago inicial."
+            title={editingPedidoId ? 'Editar pedido' : 'Nuevo pedido'}
+            description={editingPedidoId
+              ? 'Actualiza los datos antes de que el pedido quede terminado.'
+              : 'Captura productos, servicios, entrega y el pago inicial.'}
             size="lg"
             footer={
               <>
@@ -1882,18 +2096,127 @@ export default function PedidosPage() {
                   form="form-nuevo-pedido"
                   loading={saving}
                   disabled={
-                    checkingCaja ||
-                    !cajaAbierta ||
-                    (totals.total > 0 && hasCreatePagoErrors)
+                    (Boolean(editingPedidoId) && !hayCambiosEnEdicion) ||
+                    (requierePagoAdicionalEdicion && (
+                      pagoAdicionalInvalido || checkingCaja || !cajaAbierta
+                    )) ||
+                    (!editingPedidoId && (
+                      checkingCaja ||
+                      !cajaAbierta ||
+                      (totals.total > 0 && hasCreatePagoErrors)
+                    ))
                   }
                 >
-                  Crear pedido
+                  {editingPedidoId ? 'Guardar cambios' : 'Crear pedido'}
                 </Button>
               </>
             }
           >
             <form id="form-nuevo-pedido" className="space-y-6" onSubmit={handleCrearPedido}>
               {createError && <Alert>{createError}</Alert>}
+              {editingPedidoId && (
+                <Alert>
+                  Los pagos existentes se conservaran. El total pagado actual es {formatMoney(totalPagadoEdicion)}.
+                </Alert>
+              )}
+              {requierePagoAdicionalEdicion && (
+                <section className="space-y-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                  <div>
+                    <h3 className="font-semibold text-ink">Pago adicional para cubrir el anticipo</h3>
+                    <p className="mt-1 text-sm text-muted">
+                      El nuevo anticipo es {formatMoney(totals.anticipo)}. Ya se han pagado {formatMoney(totalPagadoEdicion)}; falta cubrir {formatMoney(anticipoPendienteEdicion)} para guardar el pedido en proceso.
+                    </p>
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setCreateForm((current) => ({
+                        ...current,
+                        pago_inicial: {
+                          ...current.pago_inicial,
+                          monto: String(anticipoPendienteEdicion),
+                        },
+                      }));
+                      setCreateError('');
+                    }}
+                  >
+                    Usar monto faltante
+                  </Button>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                      label="Monto del pago adicional"
+                      htmlFor="pedido-pago-adicional-monto"
+                      error={pagoAdicionalErrors.monto}
+                    >
+                      <input
+                        id="pedido-pago-adicional-monto"
+                        type="text"
+                        inputMode="numeric"
+                        className={inputClass(pagoAdicionalErrors.monto)}
+                        value={createForm.pago_inicial.monto}
+                        onChange={(event) => {
+                          handlePagoInicialChange(
+                            'monto',
+                            event.target.value.replace(/\D/g, ''),
+                          );
+                          setCreateError('');
+                        }}
+                      />
+                    </Field>
+
+                    <Field label="Método de pago" htmlFor="pedido-pago-adicional-metodo">
+                      <select
+                        id="pedido-pago-adicional-metodo"
+                        className={inputClass()}
+                        value={createForm.pago_inicial.metodo_pago}
+                        onChange={(event) =>
+                          handlePagoInicialChange('metodo_pago', event.target.value)
+                        }
+                      >
+                        <option value="efectivo">Efectivo</option>
+                        <option value="transferencia">Transferencia</option>
+                        <option value="tarjeta">Tarjeta</option>
+                      </select>
+                    </Field>
+
+                    {createForm.pago_inicial.metodo_pago === 'transferencia' && (
+                      <Field
+                        label="Referencia"
+                        htmlFor="pedido-pago-adicional-referencia"
+                        error={pagoAdicionalErrors.referencia}
+                        className="sm:col-span-2"
+                      >
+                        <input
+                          id="pedido-pago-adicional-referencia"
+                          type="text"
+                          maxLength={50}
+                          className={inputClass(pagoAdicionalErrors.referencia)}
+                          value={createForm.pago_inicial.referencia}
+                          onChange={(event) => {
+                            handlePagoInicialChange('referencia', event.target.value);
+                            setCreateError('');
+                          }}
+                        />
+                      </Field>
+                    )}
+                  </div>
+
+                  {checkingCaja ? (
+                    <p className="text-xs text-muted">Verificando caja abierta…</p>
+                  ) : cajaAbierta ? (
+                    <p className="text-xs text-forest">
+                      Caja abierta disponible: corte #{cajaAbierta.id_corte_caja}.
+                    </p>
+                  ) : (
+                    <Alert>
+                      El usuario de la sesión necesita una caja abierta para registrar el pago adicional.
+                    </Alert>
+                  )}
+                </section>
+              )}
 
               {empleados.length === 0 && !empleadoActual?.id_empleado && (
                 <Alert>
@@ -2528,7 +2851,7 @@ export default function PedidosPage() {
                 )}
               </section>
 
-              <section className="space-y-4">
+              <section className={editingPedidoId ? 'hidden' : 'space-y-4'}>
                 <h3 className="font-display text-lg font-semibold text-ink">Pago inicial</h3>
                 <p className="text-sm text-muted">
                   El anticipo del 50% es obligatorio; también puedes liquidar el total.
@@ -2685,6 +3008,14 @@ export default function PedidosPage() {
                 <Button variant="secondary" onClick={cerrarDetalle}>
                   Cerrar
                 </Button>
+                {detail && puedeEditarPedido(detail) && (detail.descuento_tipo !== 'manual' || puedeAplicarDescuento) && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => prepararEdicionPedido(detail)}
+                  >
+                    Editar pedido
+                  </Button>
+                )}
                 {detail && puedeCobrar(detail) && (
                   <Button
                     onClick={() => {
@@ -2932,7 +3263,7 @@ export default function PedidosPage() {
                   )}
                 </div>
 
-                {detail.devoluciones.length > 0 && (
+                {canDevoluciones && detail.devoluciones.length > 0 && (
                   <div>
                     <h3 className="font-display text-lg font-semibold text-ink">Devoluciones</h3>
                     <div className="mt-3 space-y-2">
@@ -3291,7 +3622,7 @@ export default function PedidosPage() {
                   />
                 </Field>
 
-                {canDevoluciones ? (
+                {puedeAutorizarDevolucionCancelacion ? (
                   <Field
                     label="Monto a devolver"
                     htmlFor="cancelar-monto"

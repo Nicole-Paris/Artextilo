@@ -31,6 +31,13 @@ export const pedidosApi = {
     });
   },
 
+  update(id, payload) {
+    return request(`/pedidos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
   addPago(id, payload) {
     return request(`/pedidos/${id}/pagos`, {
       method: 'POST',

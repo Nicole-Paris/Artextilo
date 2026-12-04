@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { RotateCcw, Search } from 'lucide-react';
 import { cajaApi } from '../api/caja.js';
 import { devolucionesApi } from '../api/devoluciones.js';
-import { empleadosApi } from '../api/empleados.js';
 import { pedidosApi } from '../api/pedidos.js';
 import Alert from '../components/Alert.jsx';
 import Button from '../components/Button.jsx';
@@ -16,18 +15,10 @@ import { cn } from '../lib/cn.js';
 import { formatDate, formatDateTime, formatMoney } from '../lib/format.js';
 
 const EMPTY_FORM = {
-  id_empleado_autoriza: '',
-  id_empleado_procesa: '',
   monto: '',
   metodo: 'efectivo',
   motivo: '',
 };
-
-function nombreEmpleado(empleado) {
-  return [empleado.nombre, empleado.apellido_paterno]
-    .filter(Boolean)
-    .join(' ');
-}
 
 function formatTime(value) {
   if (!value) return '—';
@@ -70,7 +61,6 @@ function DetailRow({ label, children }) {
 export default function DevolucionesPage({ embedded = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [devoluciones, setDevoluciones] = useState([]);
-  const [empleados, setEmpleados] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -101,6 +91,14 @@ export default function DevolucionesPage({ embedded = false }) {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const empleadoActual = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('artextilo_empleado') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+  const idEmpleadoSesion = Number(empleadoActual.id_empleado) || null;
 
   const loadDevoluciones = useCallback(async () => {
     setLoading(true);
@@ -124,23 +122,6 @@ export default function DevolucionesPage({ embedded = false }) {
   useEffect(() => {
     loadDevoluciones();
   }, [loadDevoluciones]);
-
-  useEffect(() => {
-    async function loadCatalogs() {
-      try {
-        const empleadosResponse = await empleadosApi.list();
-        setEmpleados(
-          (empleadosResponse.data || []).filter(
-            (empleado) => empleado.estado === 'activo',
-          ),
-        );
-      } catch (requestError) {
-        setError(requestError.message);
-      }
-    }
-
-    loadCatalogs();
-  }, []);
 
   useEffect(() => {
     if (!success) return undefined;
@@ -217,14 +198,6 @@ export default function DevolucionesPage({ embedded = false }) {
           setCreateOpen(true);
           return;
         }
-        const empleadoInicial = empleados[0]
-          ? String(empleados[0].id_empleado)
-          : '';
-        setForm((prev) => ({
-          ...prev,
-          id_empleado_autoriza: prev.id_empleado_autoriza || empleadoInicial,
-          id_empleado_procesa: prev.id_empleado_procesa || empleadoInicial,
-        }));
         setSelectedPedido(ped);
         setPedidoSearch(ped.folio || `P-${String(ped.id_pedido).padStart(4, '0')}`);
         setCreateOpen(true);
@@ -236,10 +209,10 @@ export default function DevolucionesPage({ embedded = false }) {
     return () => {
       active = false;
     };
-  }, [searchParams, empleados]);
+  }, [searchParams]);
 
   useEffect(() => {
-    if (!createOpen || form.metodo !== 'efectivo' || !form.id_empleado_procesa) {
+    if (!createOpen || form.metodo !== 'efectivo' || !idEmpleadoSesion) {
       setCajaAbierta(null);
       setCheckingCaja(false);
       setCajaError('');
@@ -251,7 +224,7 @@ export default function DevolucionesPage({ embedded = false }) {
     setCajaError('');
     setCheckingCaja(true);
     cajaApi
-      .abierta(form.id_empleado_procesa)
+      .abierta(idEmpleadoSesion)
       .then((response) => {
         if (active) setCajaAbierta(response.data || null);
       }).catch((requestError) => {
@@ -265,7 +238,7 @@ export default function DevolucionesPage({ embedded = false }) {
     return () => {
       active = false;
     };
-  }, [createOpen, form.metodo, form.id_empleado_procesa]);
+  }, [createOpen, form.metodo, idEmpleadoSesion]);
 
   const fieldErrors = useMemo(
     () => ({
@@ -283,12 +256,6 @@ export default function DevolucionesPage({ embedded = false }) {
               ? 'El monto no puede exceder lo disponible para devolver.'
               : '',
       motivo: form.motivo.trim() ? '' : 'El motivo es obligatorio.',
-      id_empleado_autoriza: form.id_empleado_autoriza
-        ? ''
-        : 'Selecciona quién autoriza la devolución.',
-      id_empleado_procesa: form.id_empleado_procesa
-        ? ''
-        : 'Selecciona quién procesa la devolución.',
     }),
     [selectedPedido, form, resumen],
   );
@@ -301,25 +268,13 @@ export default function DevolucionesPage({ embedded = false }) {
   const noDisponible = Boolean(resumen && Number(resumen.devolvible) <= 0);
 
   function resetForm() {
-    const empleadoInicial = empleados[0]
-      ? String(empleados[0].id_empleado)
-      : '';
-    setForm({
-      ...EMPTY_FORM,
-      id_empleado_autoriza: empleadoInicial,
-      id_empleado_procesa: empleadoInicial,
-    });
+    setForm(EMPTY_FORM);
     setPedidoSearch('');
     setPedidoOptions([]);
     setSelectedPedido(null);
     setResumen(null);
     setFormError('');
     setTouched({});
-  }
-
-  function abrirRegistro() {
-    resetForm();
-    setCreateOpen(true);
   }
 
   function cerrarRegistro() {
@@ -351,6 +306,7 @@ export default function DevolucionesPage({ embedded = false }) {
       Object.fromEntries(Object.keys(fieldErrors).map((field) => [field, true])),
     );
     if (formInvalid || !resumen || noDisponible) return;
+    if (!idEmpleadoSesion) return;
     if (form.metodo === 'efectivo' && (!cajaAbierta || checkingCaja)) return;
 
     setSaving(true);
@@ -362,8 +318,6 @@ export default function DevolucionesPage({ embedded = false }) {
         monto: Number(form.monto),
         metodo: form.metodo,
         motivo: form.motivo.trim(),
-        id_empleado_autoriza: Number(form.id_empleado_autoriza),
-        id_empleado_procesa: Number(form.id_empleado_procesa),
       });
       setCreateOpen(false);
       resetForm();
@@ -405,25 +359,12 @@ export default function DevolucionesPage({ embedded = false }) {
 
   return (
     <div>
-      {!embedded ? (
-        <PageHeader
-          title="Devoluciones"
-        >
-          <Button onClick={abrirRegistro}>
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Registrar devolución
-          </Button>
-        </PageHeader>
-      ) : (
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center mb-6">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-ink">Devoluciones de Pedidos</h2>
-          </div>
-          <Button onClick={abrirRegistro}>
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Registrar devolución
-          </Button>
+      {embedded ? (
+        <div className="mb-6">
+          <h2 className="font-display text-2xl font-bold text-ink">Devoluciones de Pedidos</h2>
         </div>
+      ) : (
+        <PageHeader title="Devoluciones" />
       )}
 
       {error && (
@@ -507,15 +448,6 @@ export default function DevolucionesPage({ embedded = false }) {
             />
           </Field>
 
-          <Button
-            variant="secondary"
-            onClick={loadDevoluciones}
-            loading={loading}
-            className="shrink-0 px-3"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Actualizar
-          </Button>
         </div>
       </div>
 
@@ -530,8 +462,7 @@ export default function DevolucionesPage({ embedded = false }) {
           <EmptyState
             icon={RotateCcw}
             title="No hay devoluciones que coincidan"
-            description="Cambia los filtros o registra una devolución para empezar."
-            action={<Button onClick={abrirRegistro}>Registrar devolución</Button>}
+            description="Los registros de devolución aparecerán aquí."
           />
         ) : (
           <div>
@@ -633,6 +564,7 @@ export default function DevolucionesPage({ embedded = false }) {
               loading={saving}
               disabled={
                 saving ||
+                !idEmpleadoSesion ||
                 formInvalid ||
                 !resumen ||
                 resumenLoading ||
@@ -678,7 +610,7 @@ export default function DevolucionesPage({ embedded = false }) {
             {pedidoOptionsLoading && (
               <p className="text-xs text-muted">Buscando pedidos…</p>
             )}
-            {pedidoOptions.length > 0 && (
+            {pedidoOptions.length > 0 && !selectedPedido && (
               <div className="max-h-56 overflow-y-auto rounded-xl border border-line bg-paper shadow-sm">
                 {pedidoOptions.map((pedido) => (
                   <button
@@ -706,9 +638,7 @@ export default function DevolucionesPage({ embedded = false }) {
 
             {selectedPedido && resumen && (
               <div className="rounded-xl border border-line bg-sand/60 p-4">
-                <p className="font-semibold text-ink">
-                  {resumen.folio} · {selectedPedido.cliente_nombre}
-                </p>
+                <p className="font-semibold text-ink">Resumen del pedido</p>
                 <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <dt className="text-xs text-muted">Total</dt>
@@ -807,61 +737,7 @@ export default function DevolucionesPage({ embedded = false }) {
               />
             </Field>
 
-            <Field
-              label="Empleado que autoriza"
-              htmlFor="devolucion-autoriza"
-              error={visibleFieldErrors.id_empleado_autoriza}
-            >
-              <select
-                id="devolucion-autoriza"
-                className={inputClass(visibleFieldErrors.id_empleado_autoriza)}
-                value={form.id_empleado_autoriza}
-                onChange={(event) => {
-                  const idEmpleado = event.target.value;
-                  setForm((current) => ({
-                    ...current,
-                    id_empleado_autoriza: idEmpleado,
-                    id_empleado_procesa: idEmpleado,
-                  }));
-                }}
-                onBlur={() => markTouched('id_empleado_autoriza')}
-              >
-                <option value="">Selecciona un empleado</option>
-                {empleados.map((empleado) => (
-                  <option key={empleado.id_empleado} value={empleado.id_empleado}>
-                    {nombreEmpleado(empleado)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field
-              label="Empleado que procesa"
-              htmlFor="devolucion-procesa"
-              error={visibleFieldErrors.id_empleado_procesa}
-            >
-              <select
-                id="devolucion-procesa"
-                className={inputClass(visibleFieldErrors.id_empleado_procesa)}
-                value={form.id_empleado_procesa}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    id_empleado_procesa: event.target.value,
-                  }))
-                }
-                onBlur={() => markTouched('id_empleado_procesa')}
-              >
-                <option value="">Selecciona un empleado</option>
-                {empleados.map((empleado) => (
-                  <option key={empleado.id_empleado} value={empleado.id_empleado}>
-                    {nombreEmpleado(empleado)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            {form.metodo === 'efectivo' && form.id_empleado_procesa && (
+            {Boolean(form.metodo === 'efectivo' && idEmpleadoSesion) && (
               checkingCaja ? (
                 <p className="text-sm text-muted">Verificando caja abierta…</p>
               ) : cajaError ? (

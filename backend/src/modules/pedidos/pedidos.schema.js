@@ -150,6 +150,7 @@ export const pedidoCreatePayloadSchema = z.object({
   productos: z.array(productoPayloadSchema).default([]),
   servicios: z.array(servicioPayloadSchema).default([]),
   pago_inicial: pagoPayloadSchema.optional().nullable(),
+  pago_adicional: pagoPayloadSchema.optional().nullable(),
 }).superRefine((data, ctx) => {
   if (!data.es_venta_directa && !data.id_cliente) {
     ctx.addIssue({
