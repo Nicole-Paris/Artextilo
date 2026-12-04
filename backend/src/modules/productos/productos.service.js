@@ -10,14 +10,18 @@ const BASE_SELECT = `
   LEFT JOIN categoria_producto c ON p.id_categoria = c.id_categoria
 `;
 
-async function ensureCategoriaValida(idCategoria) {
+async function ensureCategoriaValida(idCategoria, { requireActive = false } = {}) {
   const [rows] = await pool.execute(
-    'SELECT id_categoria, nombre FROM categoria_producto WHERE id_categoria = ? AND deleted_at IS NULL LIMIT 1',
+    'SELECT id_categoria, nombre, estado FROM categoria_producto WHERE id_categoria = ? AND deleted_at IS NULL LIMIT 1',
     [idCategoria],
   );
 
   if (rows.length === 0) {
-    throw ApiError.badRequest('La categoría seleccionada no existe o fue dada de baja');
+    throw ApiError.badRequest('La categoria seleccionada no existe o fue dada de baja');
+  }
+
+  if (requireActive && rows[0].estado !== 'activo') {
+    throw ApiError.badRequest('No se pueden crear productos en una categoria inactiva');
   }
 }
 
@@ -142,7 +146,7 @@ export async function createProducto(data, userId = null) {
     estado = 'activo',
   } = data;
 
-  await ensureCategoriaValida(id_categoria);
+  await ensureCategoriaValida(id_categoria, { requireActive: true });
   await ensureCodigoUnico(sku);
   await ensureProductoSinDatosDuplicados({
     id_categoria, nombre, genero, color, talla, precio_unitario, estado, descripcion,
@@ -199,7 +203,7 @@ export async function updateProducto(id, data, userId = null) {
   } = data;
 
   if (id_categoria) {
-    await ensureCategoriaValida(id_categoria);
+    await ensureCategoriaValida(id_categoria, { requireActive: estado === 'activo' });
   }
 
   await ensureCodigoUnico(sku, id);

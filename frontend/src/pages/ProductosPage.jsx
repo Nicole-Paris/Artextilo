@@ -565,8 +565,8 @@ export default function ProductosPage() {
                   onChange={handleChange}
                   className={inputClass()}
                 >
-                  <option value="hombre">Hombre</option>
-                  <option value="mujer">Mujer</option>
+                  <option value="dama">Dama</option>
+                  <option value="caballero">Caballero</option>
                   <option value="unisex">Unisex</option>
                 </select>
               </Field>

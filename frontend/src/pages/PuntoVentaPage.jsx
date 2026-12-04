@@ -136,7 +136,7 @@ export default function PuntoVentaPage() {
     setLoadingInventario(true);
     try {
       const [invRes, catRes, gvRes, empRes, repRes] = await Promise.all([
-        inventarioApi.list({ id_sucursal: idSucursal, limite: 250 }),
+        inventarioApi.list({ id_sucursal: idSucursal, limite: 250, solo_disponibles: true }),
         categoriasApi.list(),
         globalValuesApi.getAll().catch(() => ({ data: [] })),
         empleadosApi.list().catch(() => ({ data: [] })),

@@ -16,13 +16,14 @@ import {
 } from './inventario.service.js';
 
 export async function index(req, res) {
-  const { search, id_sucursal, id_producto, id_categoria, bajo_stock } = req.query;
+  const { search, id_sucursal, id_producto, id_categoria, bajo_stock, solo_disponibles } = req.query;
   const inventario = await listInventario({
     search: typeof search === 'string' ? search.trim() : '',
     id_sucursal,
     id_producto,
     id_categoria,
     bajo_stock,
+    solo_disponibles,
   });
 
   res.json({ success: true, data: inventario });
