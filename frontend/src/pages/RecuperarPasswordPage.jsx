@@ -29,7 +29,7 @@ const STEP_COPY = {
 export default function RecuperarPasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const initialEmail = location.state?.email || '';
+  const initialEmail = location.state?.email ?? '';
 
   const [logoUrl, setLogoUrl] = useState(
     () => localStorage.getItem('artextilo_logo') || '/logo-artextilo.jpeg',
@@ -52,10 +52,11 @@ export default function RecuperarPasswordPage() {
     globalValuesApi
       .getLogo()
       .then((res) => {
-        if (res?.data?.logo) {
-          setLogoUrl(res.data.logo);
-          localStorage.setItem('artextilo_logo', res.data.logo);
-        }
+        const logo = res?.data?.logo;
+        if (!logo) return;
+
+        setLogoUrl(logo);
+        localStorage.setItem('artextilo_logo', logo);
       })
       .catch(() => {});
   }, []);
