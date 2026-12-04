@@ -36,6 +36,7 @@ export const sucursalPayloadSchema = z.object({
     .trim()
     .min(1, 'El horario es obligatorio')
     .max(100, 'El horario no puede exceder 100 caracteres'),
+  estado: z.enum(['activa', 'inactiva']).optional(),
 });
 
 export const sucursalIdSchema = z.coerce

@@ -57,8 +57,6 @@ export default function App() {
               <Route path="punto-de-venta" element={<Navigate to="/pos" replace />} />
               <Route path="clientes" element={<ClientesPage />} />
               <Route path="pedidos" element={<PedidosPage />} />
-              <Route path="devoluciones" element={<Navigate to="/pedidos?tab=devoluciones" replace />} />
-
               {/* Rutas permitidas para Supervisor y Administrador */}
               <Route element={<ProtectedRoute allowedRoles={['administrador', 'admin', 'supervisor', 'gerente']} />}>
                 <Route path="inventario" element={<InventarioPage />} />
@@ -67,6 +65,7 @@ export default function App() {
 
               {/* Rutas exclusivas del Administrador */}
               <Route element={<ProtectedRoute allowedRoles={['administrador', 'admin']} />}>
+                <Route path="devoluciones" element={<Navigate to="/pedidos?tab=devoluciones" replace />} />
                 <Route path="empleados" element={<Navigate to="/sucursales" replace />} />
                 <Route path="sucursales" element={<SucursalesPage />} />
                 <Route path="categorias" element={<Navigate to="/productos?tab=categorias" replace />} />

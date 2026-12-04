@@ -10,6 +10,7 @@ import {
   getResumenDevolucionPedido,
   listDevoluciones,
 } from './devoluciones.service.js';
+import { ApiError } from '../../lib/ApiError.js';
 
 export async function index(req, res) {
   const query = devolucionesListQuerySchema.parse(req.query);
@@ -31,7 +32,15 @@ export async function showPedido(req, res) {
 
 export async function store(req, res) {
   const payload = devolucionPayloadSchema.parse(req.body);
-  const data = await createDevolucion(payload, req.user?.id_empleado);
+  const idEmpleadoSesion = Number(req.user?.id_empleado);
+  if (!idEmpleadoSesion) {
+    throw ApiError.unauthorized('No se pudo identificar al empleado de la sesión activa.');
+  }
+  const data = await createDevolucion({
+    ...payload,
+    id_empleado_autoriza: idEmpleadoSesion,
+    id_empleado_procesa: idEmpleadoSesion,
+  }, idEmpleadoSesion);
   res.status(201).json({
     data,
     message: 'Devolución registrada correctamente',

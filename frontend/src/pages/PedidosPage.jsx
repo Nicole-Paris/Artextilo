@@ -35,7 +35,12 @@ import { sucursalesApi } from '../api/sucursales.js';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import { cn } from '../lib/cn.js';
 import { formatDateTime, formatMoney } from '../lib/format.js';
-import { canApplyDiscount, isCashier, isSupervisorOrAdmin } from '../lib/roles.js';
+import {
+  canApplyDiscount,
+  canManageDevoluciones,
+  isCashier,
+  isSupervisorOrAdmin,
+} from '../lib/roles.js';
 
 const MAYOREO_MINIMO = 12;
 const MAYOREO_PORCENTAJE = 10;
@@ -95,6 +100,18 @@ function processServiceImageFile(file) {
   });
 }
 
+function puedeEditarPedido(pedido) {
+  return Boolean(pedido && ['pendiente', 'en_proceso'].includes(pedido.estado) && !pedido.es_venta_directa);
+}
+
+function toDateTimeLocal(value) {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'));
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (part) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function getEstadosPosibles(pedido) {
   if (!pedido || ['cancelado', 'entregado'].includes(pedido.estado)) {
     return [];
@@ -105,32 +122,17 @@ function getEstadosPosibles(pedido) {
   const saldoPendiente = Number(
     pedido.saldo_pendiente ?? (Number(pedido.total || 0) - totalPagado),
   );
+  const siguienteEstado = {
+    pendiente: { value: 'en_proceso', label: 'En proceso' },
+    en_proceso: { value: 'terminado', label: 'Terminado' },
+    terminado: { value: 'entregado', label: 'Entregado' },
+  }[pedido.estado];
 
-  const tieneAnticipo = totalPagado >= anticipoRequerido;
-  const estaLiquidado = saldoPendiente <= 0;
+  if (!siguienteEstado) return [];
+  if (pedido.estado === 'pendiente' && totalPagado < anticipoRequerido) return [];
+  if (siguienteEstado.value === 'entregado' && saldoPendiente > 0) return [];
 
-  const posibles = [];
-
-  if (pedido.estado === 'pendiente') {
-    if (tieneAnticipo) {
-      posibles.push({ value: 'en_proceso', label: 'En proceso' });
-      posibles.push({ value: 'terminado', label: 'Terminado' });
-    }
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  } else if (pedido.estado === 'en_proceso') {
-    posibles.push({ value: 'terminado', label: 'Terminado' });
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  } else if (pedido.estado === 'terminado') {
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  }
-
-  return posibles;
+  return [siguienteEstado];
 }
 
 const ORIGENES = [
@@ -311,7 +313,8 @@ export default function PedidosPage() {
     }
   }, []);
 
-  const canDevoluciones = isSupervisorOrAdmin(empleadoActual);
+  const canDevoluciones = canManageDevoluciones(empleadoActual);
+  const puedeAutorizarDevolucionCancelacion = isSupervisorOrAdmin(empleadoActual);
   const puedeAplicarDescuento = canApplyDiscount(empleadoActual);
   const rawTab = searchParams.get('tab') === 'devoluciones' ? 'devoluciones' : 'pedidos';
   const activeTab = canDevoluciones && rawTab === 'devoluciones' ? 'devoluciones' : 'pedidos';
@@ -352,6 +355,7 @@ export default function PedidosPage() {
   const [inventario, setInventario] = useState([]);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingPedidoId, setEditingPedidoId] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_FORM);
   const [createError, setCreateError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -822,6 +826,7 @@ export default function PedidosPage() {
 
   function abrirNuevoPedido() {
     const { idEmpleado, idSucursal } = resolveDefaultContext();
+    setEditingPedidoId(null);
 
     setCreateForm({
       ...EMPTY_FORM,
@@ -838,6 +843,67 @@ export default function PedidosPage() {
     setCreateError('');
     setCreatePagoTouched({});
     setCreateOpen(true);
+  }
+
+  function prepararEdicionPedido(pedido) {
+    if (!puedeEditarPedido(pedido)) return;
+    const cliente = clientes.find((item) => Number(item.id_cliente) === Number(pedido.id_cliente));
+    setEditingPedidoId(pedido.id_pedido);
+    setCreateForm({
+      ...EMPTY_FORM,
+      id_cliente: String(pedido.id_cliente),
+      cliente_texto: cliente ? formatClienteOption(cliente) : pedido.cliente_nombre || '',
+      id_empleado: String(pedido.id_empleado),
+      id_sucursal: String(pedido.id_sucursal),
+      origen: pedido.origen,
+      condicion_pago: pedido.condicion_pago,
+      forma_entrega: pedido.forma_entrega,
+      direccion_entrega: pedido.direccion_entrega || '',
+      costo_envio: String(pedido.costo_envio || 0),
+      fecha_entrega_prometida: toDateTimeLocal(pedido.fecha_entrega_prometida),
+      descuento_tipo: pedido.descuento_tipo,
+      descuento_monto: String(pedido.descuento_monto || 0),
+      descuento_motivo: pedido.descuento_motivo || '',
+      id_descuento_autoriza: String(pedido.id_descuento_autoriza || ''),
+      observaciones: pedido.observaciones || '',
+      productos: (pedido.detalles || []).map((detalle) => ({
+        id_producto: String(detalle.id_producto),
+        producto_texto: [detalle.producto_nombre, detalle.producto_color, detalle.producto_talla]
+          .filter(Boolean)
+          .join(' ? '),
+        cantidad: String(detalle.cantidad),
+      })),
+      servicios: (pedido.servicios || []).map((servicio) => ({
+        tipo: servicio.tipo,
+        descripcion: servicio.descripcion,
+        cantidad: String(servicio.cantidad),
+        precio: String(servicio.precio),
+        imagen: servicio.imagen || null,
+      })),
+      pago_inicial: {
+        monto: String(pedido.total_pagado || 0),
+        metodo_pago: 'efectivo',
+        referencia: '',
+        id_empleado: String(pedido.id_empleado),
+      },
+    });
+    setAplicarDescuentoManual(pedido.descuento_tipo === 'manual');
+    setCreateError('');
+    setCreatePagoTouched({});
+    setCreateOpen(true);
+    cerrarDetalle();
+  }
+
+  async function abrirEdicionPedido(pedido) {
+    if (!puedeEditarPedido(pedido)) return;
+    try {
+      const response = pedido.detalles && pedido.servicios
+        ? { data: pedido }
+        : await pedidosApi.get(pedido.id_pedido);
+      prepararEdicionPedido(response.data);
+    } catch (requestError) {
+      setError(requestError.message || 'No se pudo cargar el pedido para editarlo.');
+    }
   }
 
   function handleToggleDescuentoManual(activo) {
@@ -1140,6 +1206,11 @@ export default function PedidosPage() {
       matchClienteFromText(createForm.cliente_texto);
     const clienteTextoLimpio = createForm.cliente_texto.trim();
 
+    if (editingPedidoId && !createForm.id_cliente) {
+      setCreateError('Selecciona un cliente registrado para actualizar el pedido.');
+      return;
+    }
+
     if (!matchedCliente && !clienteTextoLimpio) {
       setCreateError('Escribe el nombre o teléfono del cliente.');
       return;
@@ -1202,7 +1273,7 @@ export default function PedidosPage() {
     }
 
     let pagoInicial = null;
-    if (totals.total > 0) {
+    if (!editingPedidoId && totals.total > 0) {
       if (hasCreatePagoErrors) {
         setCreatePagoTouched({
           monto: true,
@@ -1229,8 +1300,10 @@ export default function PedidosPage() {
       setCreateError('');
       setSuccess('');
 
-      await pedidosApi.create({
-        id_cliente: matchedCliente ? Number(matchedCliente.id_cliente) : null,
+      const pedidoPayload = {
+        id_cliente: editingPedidoId
+          ? Number(createForm.id_cliente)
+          : matchedCliente ? Number(matchedCliente.id_cliente) : null,
         cliente_nombre: matchedCliente ? undefined : clienteTextoLimpio,
         id_empleado: Number(idEmpleadoFinal),
         id_sucursal: Number(idSucursalFinal),
@@ -1275,11 +1348,18 @@ export default function PedidosPage() {
           precio: Number(servicio.precio) || 0,
           imagen: servicio.imagen || null,
         })),
-        pago_inicial: pagoInicial,
-      });
+      };
 
-      setSuccess('Pedido creado correctamente.');
+      if (editingPedidoId) {
+        await pedidosApi.update(editingPedidoId, pedidoPayload);
+        setSuccess('Pedido actualizado correctamente.');
+      } else {
+        await pedidosApi.create({ ...pedidoPayload, pago_inicial: pagoInicial });
+        setSuccess('Pedido creado correctamente.');
+      }
+
       setCreateOpen(false);
+      setEditingPedidoId(null);
       await loadPedidos();
     } catch (requestError) {
       setCreateError(requestError.message);
@@ -1737,6 +1817,15 @@ export default function PedidosPage() {
                               >
                                 Ver
                               </Button>
+                              {puedeEditarPedido(pedido) && (pedido.descuento_tipo !== 'manual' || puedeAplicarDescuento) && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => abrirEdicionPedido(pedido)}
+                                >
+                                  Editar
+                                </Button>
+                              )}
                               {puedeCobrar(pedido) && (
                                 <Button
                                   variant="secondary"
@@ -1823,6 +1912,11 @@ export default function PedidosPage() {
                         <Button variant="secondary" size="sm" onClick={() => abrirDetalle(pedido)}>
                           Ver
                         </Button>
+                        {puedeEditarPedido(pedido) && (pedido.descuento_tipo !== 'manual' || puedeAplicarDescuento) && (
+                          <Button variant="secondary" size="sm" onClick={() => abrirEdicionPedido(pedido)}>
+                            Editar
+                          </Button>
+                        )}
                         {puedeCobrar(pedido) && (
                           <Button size="sm" onClick={() => abrirPago(pedido)}>
                             Pago
@@ -1865,8 +1959,10 @@ export default function PedidosPage() {
           <Modal
             open={createOpen}
             onClose={() => !saving && setCreateOpen(false)}
-            title="Nuevo pedido"
-            description="Captura productos, servicios, entrega y el pago inicial."
+            title={editingPedidoId ? 'Editar pedido' : 'Nuevo pedido'}
+            description={editingPedidoId
+              ? 'Actualiza los datos antes de que el pedido quede terminado.'
+              : 'Captura productos, servicios, entrega y el pago inicial.'}
             size="lg"
             footer={
               <>
@@ -1882,18 +1978,25 @@ export default function PedidosPage() {
                   form="form-nuevo-pedido"
                   loading={saving}
                   disabled={
-                    checkingCaja ||
-                    !cajaAbierta ||
-                    (totals.total > 0 && hasCreatePagoErrors)
+                    !editingPedidoId && (
+                      checkingCaja ||
+                      !cajaAbierta ||
+                      (totals.total > 0 && hasCreatePagoErrors)
+                    )
                   }
                 >
-                  Crear pedido
+                  {editingPedidoId ? 'Guardar cambios' : 'Crear pedido'}
                 </Button>
               </>
             }
           >
             <form id="form-nuevo-pedido" className="space-y-6" onSubmit={handleCrearPedido}>
               {createError && <Alert>{createError}</Alert>}
+              {editingPedidoId && (
+                <Alert>
+                  Los pagos registrados se conservaran sin cambios. El total pagado actual es {formatMoney(Number(createForm.pago_inicial.monto || 0))}.
+                </Alert>
+              )}
 
               {empleados.length === 0 && !empleadoActual?.id_empleado && (
                 <Alert>
@@ -2528,7 +2631,7 @@ export default function PedidosPage() {
                 )}
               </section>
 
-              <section className="space-y-4">
+              <section className={editingPedidoId ? 'hidden' : 'space-y-4'}>
                 <h3 className="font-display text-lg font-semibold text-ink">Pago inicial</h3>
                 <p className="text-sm text-muted">
                   El anticipo del 50% es obligatorio; también puedes liquidar el total.
@@ -2685,6 +2788,14 @@ export default function PedidosPage() {
                 <Button variant="secondary" onClick={cerrarDetalle}>
                   Cerrar
                 </Button>
+                {detail && puedeEditarPedido(detail) && (detail.descuento_tipo !== 'manual' || puedeAplicarDescuento) && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => prepararEdicionPedido(detail)}
+                  >
+                    Editar pedido
+                  </Button>
+                )}
                 {detail && puedeCobrar(detail) && (
                   <Button
                     onClick={() => {
@@ -2932,7 +3043,7 @@ export default function PedidosPage() {
                   )}
                 </div>
 
-                {detail.devoluciones.length > 0 && (
+                {canDevoluciones && detail.devoluciones.length > 0 && (
                   <div>
                     <h3 className="font-display text-lg font-semibold text-ink">Devoluciones</h3>
                     <div className="mt-3 space-y-2">
@@ -3291,7 +3402,7 @@ export default function PedidosPage() {
                   />
                 </Field>
 
-                {canDevoluciones ? (
+                {puedeAutorizarDevolucionCancelacion ? (
                   <Field
                     label="Monto a devolver"
                     htmlFor="cancelar-monto"
