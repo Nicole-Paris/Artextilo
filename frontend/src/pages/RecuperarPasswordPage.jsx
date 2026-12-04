@@ -88,13 +88,13 @@ export default function RecuperarPasswordPage() {
     try {
       setCargando(true);
       const res = await authApi.solicitarRecuperacion({ correo: correo.trim() });
-      const vigencia = res.data?.expiraEnMinutos || 10;
+      const vigencia = res?.data?.expiraEnMinutos || 10;
       setExpiraMinutos(vigencia);
       setSegundosRestantes(vigencia * 60);
-      setMensajeInfo(res.message || 'Código enviado a tu correo electrónico.');
+      setMensajeInfo(res?.message || 'Código enviado a tu correo electrónico.');
       setPaso(2);
     } catch (err) {
-      setError(err.message || 'No fue posible solicitar el código.');
+      setError(err?.message || 'No fue posible solicitar el código.');
     } finally {
       setCargando(false);
     }
@@ -106,13 +106,13 @@ export default function RecuperarPasswordPage() {
     try {
       setCargando(true);
       const res = await authApi.solicitarRecuperacion({ correo: correo.trim() });
-      const vigencia = res.data?.expiraEnMinutos || 10;
+      const vigencia = res?.data?.expiraEnMinutos || 10;
       setExpiraMinutos(vigencia);
       setSegundosRestantes(vigencia * 60);
-      setMensajeInfo(res.message || 'Código reenviado.');
+      setMensajeInfo(res?.message || 'Código reenviado.');
       setCodigo('');
     } catch (err) {
-      setError(err.message || 'Error al reenviar el código.');
+      setError(err?.message || 'Error al reenviar el código.');
     } finally {
       setCargando(false);
     }
@@ -137,7 +137,7 @@ export default function RecuperarPasswordPage() {
       });
       setPaso(3);
     } catch (err) {
-      setError(err.message || 'Código de verificación inválido o expirado.');
+      setError(err?.message || 'Código de verificación inválido o expirado.');
     } finally {
       setCargando(false);
     }
@@ -170,7 +170,7 @@ export default function RecuperarPasswordPage() {
       });
       setPaso(4);
     } catch (err) {
-      setError(err.message || 'Error al actualizar la contraseña.');
+      setError(err?.message || 'Error al actualizar la contraseña.');
     } finally {
       setCargando(false);
     }
