@@ -948,7 +948,14 @@ export async function createPedido(payload, userId = null, userRole = null) {
 }
 
 
-async function calcularTotalesEdicion(connection, payload, contenido, descuentoFinal, pedidoActual) {
+async function calcularTotalesEdicion(
+  connection,
+  payload,
+  contenido,
+  descuentoFinal,
+  pedidoActual,
+  userId,
+) {
   if (payload.forma_entrega !== 'en_local' && !payload.direccion_entrega) {
     throw ApiError.badRequest('La direccion de entrega es obligatoria para pedidos a domicilio o paqueteria');
   }
@@ -961,7 +968,41 @@ async function calcularTotalesEdicion(connection, payload, contenido, descuentoF
 
   const anticipoPorcentaje = await getGlobalNumber(connection, 'anticipo_porcentaje', 50);
   const anticipoRequerido = Math.ceil((total * anticipoPorcentaje) / 100);
-  const totalPagado = await getTotalPagado(connection, pedidoActual.id_pedido);
+  const totalPagadoExistente = await getTotalPagado(connection, pedidoActual.id_pedido);
+  let pagoAdicional = null;
+  let totalPagado = totalPagadoExistente;
+
+  if (payload.pago_adicional) {
+    const pago = payload.pago_adicional;
+    const monto = Number(pago.monto);
+    if (pago.metodo_pago === 'credito' && payload.condicion_pago !== 'credito') {
+      throw ApiError.badRequest('Solo los pedidos a credito pueden pagarse con credito');
+    }
+    if (monto > total - totalPagadoExistente) {
+      throw ApiError.badRequest('El pago adicional no puede exceder el saldo pendiente del pedido actualizado');
+    }
+
+    const idEmpleadoPago = Number(pago.id_empleado || userId || payload.id_empleado);
+    const empleadoPago = await getEmpleadoActivo(connection, idEmpleadoPago);
+    if (
+      empleadoPago.rol !== 'administrador' &&
+      Number(empleadoPago.id_sucursal) !== Number(payload.id_sucursal)
+    ) {
+      throw ApiError.badRequest('El empleado que recibe el pago no pertenece a la sucursal del pedido');
+    }
+
+    const idCorteCaja = await getOpenCorteId(connection, idEmpleadoPago);
+    const saldoAntesDelPago = total - totalPagadoExistente;
+    let concepto = 'abono';
+    if (monto >= saldoAntesDelPago) {
+      concepto = 'liquidacion';
+    } else if (totalPagadoExistente === 0) {
+      concepto = 'anticipo';
+    }
+    pagoAdicional = { ...pago, monto, idEmpleadoPago, idCorteCaja, concepto };
+    totalPagado += monto;
+  }
+
   if (totalPagado > total) {
     throw ApiError.conflict('El total no puede ser menor que los pagos ya registrados');
   }
@@ -977,7 +1018,13 @@ async function calcularTotalesEdicion(connection, payload, contenido, descuentoF
     total,
     pedidoActual.id_pedido,
   );
-  return { costoEnvioFinal, total, anticipoRequerido, totalPagado };
+  return {
+    costoEnvioFinal,
+    total,
+    anticipoRequerido,
+    totalPagado,
+    pagoAdicional,
+  };
 }
 
 async function ejecutarOperacionesEnParalelo(items, operation) {
@@ -1146,6 +1193,7 @@ export async function updatePedido(id, payload, userId = null, userRole = null) 
       contenido,
       descuentoFinal,
       pedidoActual,
+      userId,
     );
     const estadoPago = obtenerEstadoPago(totales.total, totales.totalPagado);
 
@@ -1198,6 +1246,26 @@ export async function updatePedido(id, payload, userId = null, userRole = null) 
         id,
       ],
     );
+
+    if (totales.pagoAdicional) {
+      const pago = totales.pagoAdicional;
+      await connection.execute(
+        `INSERT INTO pago (
+           id_pedido, id_empleado, id_corte_caja, monto, metodo_pago,
+           concepto_pago, referencia, created_by
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          pago.idEmpleadoPago,
+          pago.idCorteCaja,
+          pago.monto,
+          pago.metodo_pago,
+          pago.concepto,
+          pago.referencia || null,
+          userId || pago.idEmpleadoPago,
+        ],
+      );
+    }
 
     await connection.commit();
     return getPedido(id);

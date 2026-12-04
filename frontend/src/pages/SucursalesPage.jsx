@@ -429,15 +429,18 @@ export default function SucursalesPage() {
           variant="edit"
           onClick={() => openEdit(sucursal)}
         />
-        <IconButton
-          label={`${activa ? 'Desactivar' : 'Activar'} ${sucursal.nombre}`}
-          icon={activa ? EyeOff : Eye}
-          variant={activa ? 'archive' : 'restore'}
+        <Button
+          type="button"
+          size="sm"
+          variant={activa ? 'danger' : 'secondary'}
+          aria-label={`${activa ? 'Desactivar' : 'Activar'} ${sucursal.nombre}`}
           loading={updatingSucursalEstadoId === sucursal.id_sucursal}
           onClick={() => activa
             ? setSucursalEstadoTarget(sucursal)
             : handleToggleEstadoSucursal(sucursal, 'activa')}
-        />
+        >
+          {activa ? 'Desactivar' : 'Activar'}
+        </Button>
       </>
     );
   }
