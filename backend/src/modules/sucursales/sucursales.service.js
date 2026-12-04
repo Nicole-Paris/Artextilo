@@ -136,7 +136,20 @@ export async function updateSucursal(id, payload, userId = null) {
     estado,
   } = payload;
 
-  await getSucursal(id);
+  const sucursalActual = await getSucursal(id);
+
+  if (estado === 'inactiva' && sucursalActual.estado !== 'inactiva') {
+    const [empleados] = await pool.execute(
+      `SELECT id_empleado
+       FROM empleado
+       WHERE id_sucursal = ? AND deleted_at IS NULL
+       LIMIT 1`,
+      [id],
+    );
+    if (empleados.length > 0) {
+      throw ApiError.conflict('No se puede desactivar la sucursal porque tiene empleados asignados.');
+    }
+  }
 
   const [existing] = await pool.execute(
     `SELECT id_sucursal

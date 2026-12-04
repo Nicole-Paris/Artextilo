@@ -4,8 +4,8 @@ import { index, show, showPedido, store } from './devoluciones.controller.js';
 
 const router = Router();
 
-// Solo administrador y supervisor pueden consultar y registrar devoluciones
-router.use(requireRole('administrador', 'supervisor', 'gerente'));
+// Solo el administrador puede consultar y registrar devoluciones
+router.use(requireRole('administrador', 'admin'));
 
 router.get('/', index);
 router.get('/pedido/:idPedido', showPedido);

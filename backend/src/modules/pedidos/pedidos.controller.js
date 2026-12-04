@@ -10,6 +10,7 @@ import {
   cancelPedido,
   changeEstado,
   createPedido,
+  updatePedido,
   getPedido,
   getPedidoStats,
   listPedidos,
@@ -41,7 +42,10 @@ export async function index(req, res) {
 
 export async function show(req, res) {
   const id = pedidoIdSchema.parse(req.params.id);
-  const data = await getPedido(id);
+  const userRole = String(req.user?.rol || '').trim().toLowerCase();
+  const data = await getPedido(id, {
+    includeDevoluciones: ['administrador', 'admin'].includes(userRole),
+  });
   res.json({ data });
 }
 
@@ -52,6 +56,13 @@ export async function store(req, res) {
     data,
     message: 'Pedido creado correctamente',
   });
+}
+
+export async function update(req, res) {
+  const id = pedidoIdSchema.parse(req.params.id);
+  const payload = pedidoCreatePayloadSchema.parse(req.body);
+  const data = await updatePedido(id, payload, req.user?.id_empleado, req.user?.rol);
+  res.json({ data, message: 'Pedido actualizado correctamente' });
 }
 
 export async function storePago(req, res) {

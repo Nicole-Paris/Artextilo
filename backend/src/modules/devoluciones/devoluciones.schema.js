@@ -26,12 +26,6 @@ export const devolucionPayloadSchema = z.object({
     .trim()
     .min(1, 'El motivo es obligatorio')
     .max(255, 'El motivo no puede exceder 255 caracteres'),
-  id_empleado_autoriza: positiveId(
-    'El empleado que autoriza debe ser un entero positivo',
-  ),
-  id_empleado_procesa: positiveId(
-    'El empleado que procesa debe ser un entero positivo',
-  ).optional(),
 });
 
 export const devolucionesListQuerySchema = z.object({

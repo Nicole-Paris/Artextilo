@@ -250,23 +250,28 @@ async function getTotalPagado(connection, id_pedido) {
   return Number(rows[0].total_pagado);
 }
 
-async function getSaldoCreditoCliente(connection, id_cliente) {
-  const [rows] = await connection.execute(
-    `SELECT COALESCE(SUM(p.total - COALESCE(pg.total_pagado, 0)), 0) AS saldo
-     FROM pedido p
-     LEFT JOIN (
-       SELECT id_pedido, SUM(monto) AS total_pagado
-       FROM pago
-       WHERE deleted_at IS NULL
-       GROUP BY id_pedido
-     ) pg ON pg.id_pedido = p.id_pedido
-     WHERE p.id_cliente = ?
-       AND p.condicion_pago = 'credito'
-       AND p.estado <> 'cancelado'
-       AND p.deleted_at IS NULL`,
-    [id_cliente],
-  );
+async function getSaldoCreditoCliente(connection, id_cliente, excludePedidoId = null) {
+  const params = [id_cliente];
+  let sql = `
+    SELECT COALESCE(SUM(p.total - COALESCE(pg.total_pagado, 0)), 0) AS saldo
+    FROM pedido p
+    LEFT JOIN (
+      SELECT id_pedido, SUM(monto) AS total_pagado
+      FROM pago
+      WHERE deleted_at IS NULL
+      GROUP BY id_pedido
+    ) pg ON pg.id_pedido = p.id_pedido
+    WHERE p.id_cliente = ?
+      AND p.condicion_pago = 'credito'
+      AND p.estado <> 'cancelado'
+      AND p.deleted_at IS NULL`;
 
+  if (excludePedidoId !== null) {
+    sql += ' AND p.id_pedido <> ?';
+    params.push(excludePedidoId);
+  }
+
+  const [rows] = await connection.execute(sql, params);
   return Number(rows[0].saldo);
 }
 
@@ -403,7 +408,7 @@ export async function listPedidos({
   return rows.map(normalizePedido);
 }
 
-export async function getPedido(id) {
+export async function getPedido(id, { includeDevoluciones = true } = {}) {
   const [rows] = await pool.execute(
     `${BASE_PEDIDO_SELECT} WHERE p.deleted_at IS NULL AND p.id_pedido = ? LIMIT 1`,
     [id],
@@ -468,23 +473,26 @@ export async function getPedido(id) {
     [id],
   );
 
-  const [devoluciones] = await pool.execute(
-    `SELECT
-       d.id_devolucion,
-       d.id_pedido,
-       d.id_empleado_autoriza,
-       d.id_corte_caja,
-       d.monto,
-       d.metodo,
-       d.motivo,
-       d.fecha_hora,
-       CONCAT_WS(' ', e.nombre, e.apellido_paterno) AS autoriza_nombre
-     FROM devolucion d
-     INNER JOIN empleado e ON e.id_empleado = d.id_empleado_autoriza
-     WHERE d.id_pedido = ? AND d.deleted_at IS NULL
-     ORDER BY d.fecha_hora DESC, d.id_devolucion DESC`,
-    [id],
-  );
+  let devoluciones = [];
+  if (includeDevoluciones) {
+    [devoluciones] = await pool.execute(
+      `SELECT
+         d.id_devolucion,
+         d.id_pedido,
+         d.id_empleado_autoriza,
+         d.id_corte_caja,
+         d.monto,
+         d.metodo,
+         d.motivo,
+         d.fecha_hora,
+         CONCAT_WS(' ', e.nombre, e.apellido_paterno) AS autoriza_nombre
+       FROM devolucion d
+       INNER JOIN empleado e ON e.id_empleado = d.id_empleado_autoriza
+       WHERE d.id_pedido = ? AND d.deleted_at IS NULL
+       ORDER BY d.fecha_hora DESC, d.id_devolucion DESC`,
+      [id],
+    );
+  }
 
   return {
     ...normalizePedido(rows[0]),
@@ -624,7 +632,7 @@ async function calcularDescuentoPedido(
   return { descuentoFinal, idDescuentoAutoriza };
 }
 
-async function validarCreditoPedido(connection, payload, cliente, idClienteFinal, total) {
+async function validarCreditoPedido(connection, payload, cliente, idClienteFinal, total, excludePedidoId = null) {
   if (payload.condicion_pago !== 'credito') return;
 
   if (payload.es_venta_directa) {
@@ -634,7 +642,7 @@ async function validarCreditoPedido(connection, payload, cliente, idClienteFinal
     throw ApiError.badRequest('El cliente no tiene cr\u00e9dito habilitado');
   }
 
-  const saldoActual = await getSaldoCreditoCliente(connection, idClienteFinal);
+  const saldoActual = await getSaldoCreditoCliente(connection, idClienteFinal, excludePedidoId);
   const limiteCredito = Number(cliente.limite_credito);
   if (saldoActual + total > limiteCredito) {
     throw ApiError.badRequest(
@@ -939,6 +947,262 @@ export async function createPedido(payload, userId = null, userRole = null) {
   }
 }
 
+
+async function calcularTotalesEdicion(connection, payload, contenido, descuentoFinal, pedidoActual) {
+  if (payload.forma_entrega !== 'en_local' && !payload.direccion_entrega) {
+    throw ApiError.badRequest('La direccion de entrega es obligatoria para pedidos a domicilio o paqueteria');
+  }
+
+  const costoEnvioFinal = payload.forma_entrega === 'en_local'
+    ? 0
+    : Number(payload.costo_envio);
+  const total = contenido.subtotal - descuentoFinal + costoEnvioFinal;
+  if (total < 0) throw ApiError.badRequest('El total del pedido no puede ser negativo');
+
+  const anticipoPorcentaje = await getGlobalNumber(connection, 'anticipo_porcentaje', 50);
+  const anticipoRequerido = Math.ceil((total * anticipoPorcentaje) / 100);
+  const totalPagado = await getTotalPagado(connection, pedidoActual.id_pedido);
+  if (totalPagado > total) {
+    throw ApiError.conflict('El total no puede ser menor que los pagos ya registrados');
+  }
+  if (pedidoActual.estado === 'en_proceso' && totalPagado < anticipoRequerido) {
+    throw ApiError.conflict('El pedido debe conservar cubierto el anticipo requerido mientras esta en proceso');
+  }
+
+  await validarCreditoPedido(
+    connection,
+    payload,
+    contenido.cliente,
+    contenido.idClienteFinal,
+    total,
+    pedidoActual.id_pedido,
+  );
+  return { costoEnvioFinal, total, anticipoRequerido, totalPagado };
+}
+
+async function reponerInventarioPedidoParaEdicion(connection, idPedido, userId) {
+  const [movimientos] = await connection.execute(
+    `SELECT m.id_inventario,
+            m.id_detalle_pedido,
+            SUM(CASE WHEN m.tipo = 'salida' THEN m.cantidad ELSE -m.cantidad END) AS cantidad_neta
+     FROM movimiento_inventario m
+     INNER JOIN detalle_pedido dp ON dp.id_detalle_pedido = m.id_detalle_pedido
+     WHERE m.id_pedido = ?
+     GROUP BY m.id_inventario, m.id_detalle_pedido
+     HAVING cantidad_neta > 0`,
+    [idPedido],
+  );
+
+  for (const movimiento of movimientos) {
+    const cantidad = Number(movimiento.cantidad_neta);
+    await connection.execute(
+      'UPDATE inventario SET stock_actual = stock_actual + ?, updated_by = ? WHERE id_inventario = ?',
+      [cantidad, userId, movimiento.id_inventario],
+    );
+    await connection.execute(
+      `INSERT INTO movimiento_inventario (
+         id_inventario, id_pedido, id_detalle_pedido, cantidad, tipo, motivo, created_by
+       ) VALUES (?, ?, ?, ?, 'entrada', ?, ?)`,
+      [
+        movimiento.id_inventario,
+        idPedido,
+        movimiento.id_detalle_pedido,
+        cantidad,
+        'Reversion por edicion de pedido',
+        userId,
+      ],
+    );
+  }
+}
+
+async function reemplazarDetallesPedido(connection, idPedido, payload, detalles, userId) {
+  const idEmpleadoRegistro = userId || payload.id_empleado;
+  const idsProducto = detalles.map((detalle) => detalle.id_producto);
+  if (idsProducto.length > 0) {
+    const placeholders = idsProducto.map(() => '?').join(', ');
+    await connection.execute(
+      `UPDATE detalle_pedido
+       SET deleted_at = NOW(), deleted_by = ?
+       WHERE id_pedido = ? AND deleted_at IS NULL AND id_producto NOT IN (${placeholders})`,
+      [idEmpleadoRegistro, idPedido, ...idsProducto],
+    );
+  } else {
+    await connection.execute(
+      'UPDATE detalle_pedido SET deleted_at = NOW(), deleted_by = ? WHERE id_pedido = ? AND deleted_at IS NULL',
+      [idEmpleadoRegistro, idPedido],
+    );
+  }
+
+  for (const detalle of detalles) {
+    const [existingRows] = await connection.execute(
+      'SELECT id_detalle_pedido FROM detalle_pedido WHERE id_pedido = ? AND id_producto = ? LIMIT 1',
+      [idPedido, detalle.id_producto],
+    );
+    let idDetallePedido;
+    if (existingRows.length > 0) {
+      idDetallePedido = existingRows[0].id_detalle_pedido;
+      await connection.execute(
+        `UPDATE detalle_pedido
+         SET cantidad = ?, precio_unitario = ?, subtotal = ?, deleted_at = NULL,
+             deleted_by = NULL, updated_by = ?
+         WHERE id_detalle_pedido = ?`,
+        [detalle.cantidad, detalle.precio_unitario, detalle.subtotal, idEmpleadoRegistro, idDetallePedido],
+      );
+    } else {
+      const [result] = await connection.execute(
+        `INSERT INTO detalle_pedido (
+           id_pedido, id_producto, cantidad, precio_unitario, subtotal, created_by
+         ) VALUES (?, ?, ?, ?, ?, ?)`,
+        [idPedido, detalle.id_producto, detalle.cantidad, detalle.precio_unitario, detalle.subtotal, idEmpleadoRegistro],
+      );
+      idDetallePedido = result.insertId;
+    }
+
+    if (!detalle.id_inventario || detalle.cantidad_a_descontar <= 0) continue;
+    await connection.execute(
+      'UPDATE inventario SET stock_actual = stock_actual - ?, updated_by = ? WHERE id_inventario = ?',
+      [detalle.cantidad_a_descontar, idEmpleadoRegistro, detalle.id_inventario],
+    );
+    await connection.execute(
+      `INSERT INTO movimiento_inventario (
+         id_inventario, id_pedido, id_detalle_pedido, cantidad, tipo, motivo, created_by
+       ) VALUES (?, ?, ?, ?, 'salida', ?, ?)`,
+      [
+        detalle.id_inventario,
+        idPedido,
+        idDetallePedido,
+        detalle.cantidad_a_descontar,
+        'Salida por edicion de pedido',
+        idEmpleadoRegistro,
+      ],
+    );
+  }
+}
+
+async function reemplazarServiciosPedido(connection, idPedido, servicios, userId, idEmpleado) {
+  const idEmpleadoRegistro = userId || idEmpleado;
+  await connection.execute(
+    'UPDATE pedido_servicio SET deleted_at = NOW(), deleted_by = ? WHERE id_pedido = ? AND deleted_at IS NULL',
+    [idEmpleadoRegistro, idPedido],
+  );
+  await insertarServiciosPedido(connection, idPedido, servicios, userId, idEmpleado);
+}
+
+export async function updatePedido(id, payload, userId = null, userRole = null) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [pedidoRows] = await connection.execute(
+      `SELECT id_pedido, id_empleado, id_sucursal, estado, es_venta_directa
+       FROM pedido
+       WHERE id_pedido = ? AND deleted_at IS NULL
+       FOR UPDATE`,
+      [id],
+    );
+    if (pedidoRows.length === 0) throw ApiError.notFound('Pedido no encontrado');
+
+    const pedidoActual = pedidoRows[0];
+    if (!['pendiente', 'en_proceso'].includes(pedidoActual.estado) || pedidoActual.es_venta_directa) {
+      throw ApiError.conflict('El pedido solo se puede editar mientras esta pendiente o en proceso');
+    }
+
+    const [devoluciones] = await connection.execute(
+      'SELECT id_devolucion FROM devolucion WHERE id_pedido = ? AND deleted_at IS NULL LIMIT 1',
+      [id],
+    );
+    if (devoluciones.length > 0) {
+      throw ApiError.conflict('No se puede editar un pedido que ya tiene una devolucion registrada');
+    }
+
+    if (payload.condicion_pago !== 'credito') {
+      const [pagosCredito] = await connection.execute(
+        "SELECT id_pago FROM pago WHERE id_pedido = ? AND metodo_pago = 'credito' AND deleted_at IS NULL LIMIT 1",
+        [id],
+      );
+      if (pagosCredito.length > 0) {
+        throw ApiError.conflict('No se puede quitar el credito si el pedido ya tiene pagos con credito');
+      }
+    }
+
+    await reponerInventarioPedidoParaEdicion(connection, id, userId || pedidoActual.id_empleado);
+    const contenido = await prepararContenidoPedido(connection, payload);
+    const { descuentoFinal, idDescuentoAutoriza } = await calcularDescuentoPedido(
+      connection,
+      payload,
+      contenido.subtotal,
+      contenido.totalPiezas,
+      userId,
+      userRole,
+    );
+    const totales = await calcularTotalesEdicion(
+      connection,
+      payload,
+      contenido,
+      descuentoFinal,
+      pedidoActual,
+    );
+    const estadoPago = obtenerEstadoPago(totales.total, totales.totalPagado);
+
+    await reemplazarDetallesPedido(
+      connection,
+      id,
+      payload,
+      contenido.detalles,
+      userId,
+    );
+    await reemplazarServiciosPedido(
+      connection,
+      id,
+      contenido.serviciosNormalizados,
+      userId,
+      payload.id_empleado,
+    );
+
+    await connection.execute(
+      `UPDATE pedido
+       SET id_cliente = ?, id_empleado = ?, id_sucursal = ?, origen = ?, condicion_pago = ?,
+           forma_entrega = ?, direccion_entrega = ?, costo_envio = ?, fecha_entrega_prometida = ?,
+           total_piezas = ?, subtotal_productos = ?, subtotal_servicios = ?, subtotal = ?,
+           descuento_tipo = ?, descuento_monto = ?, descuento_motivo = ?, id_descuento_autoriza = ?,
+           total = ?, anticipo_requerido = ?, estado_pago = ?, observaciones = ?, updated_by = ?
+       WHERE id_pedido = ?`,
+      [
+        contenido.idClienteFinal,
+        payload.id_empleado,
+        payload.id_sucursal,
+        payload.origen,
+        payload.condicion_pago,
+        payload.forma_entrega,
+        payload.forma_entrega === 'en_local' ? null : payload.direccion_entrega,
+        totales.costoEnvioFinal,
+        payload.fecha_entrega_prometida,
+        contenido.totalPiezas,
+        contenido.subtotalProductos,
+        contenido.subtotalServicios,
+        contenido.subtotal,
+        payload.descuento_tipo,
+        descuentoFinal,
+        payload.descuento_motivo,
+        idDescuentoAutoriza || null,
+        totales.total,
+        totales.anticipoRequerido,
+        estadoPago,
+        payload.observaciones,
+        userId || payload.id_empleado,
+        id,
+      ],
+    );
+
+    await connection.commit();
+    return getPedido(id);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export async function addPago(id, payload, userId = null) {
   const connection = await pool.getConnection();
 
@@ -1207,20 +1471,22 @@ export async function cancelPedido(id, payload, userId = null) {
     for (const detalle of detalles) {
       // Buscar si hubo movimiento de salida para este detalle_pedido
       const [movimientos] = await connection.execute(
-        `SELECT id_inventario, cantidad
+        `SELECT id_inventario,
+                SUM(CASE WHEN tipo = 'salida' THEN cantidad ELSE -cantidad END) AS cantidad_neta
          FROM movimiento_inventario
-         WHERE id_pedido = ? AND id_detalle_pedido = ? AND tipo = 'salida'
-         LIMIT 1`,
+         WHERE id_pedido = ? AND id_detalle_pedido = ?
+         GROUP BY id_inventario
+         HAVING cantidad_neta > 0`,
         [id, detalle.id_detalle_pedido],
       );
 
-      if (movimientos.length > 0) {
-        const mov = movimientos[0];
+      for (const mov of movimientos) {
+        const cantidad = Number(mov.cantidad_neta);
         await connection.execute(
           `UPDATE inventario
            SET stock_actual = stock_actual + ?, updated_by = ?
            WHERE id_inventario = ?`,
-          [mov.cantidad, userId || pedido.id_empleado, mov.id_inventario],
+          [cantidad, userId || pedido.id_empleado, mov.id_inventario],
         );
 
         await connection.execute(
@@ -1237,7 +1503,7 @@ export async function cancelPedido(id, payload, userId = null) {
             mov.id_inventario,
             id,
             detalle.id_detalle_pedido,
-            mov.cantidad,
+            cantidad,
             `Cancelación de pedido: ${payload.motivo}`.slice(0, 100),
             userId || pedido.id_empleado,
           ],

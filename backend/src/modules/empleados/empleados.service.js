@@ -228,9 +228,43 @@ export async function updateEmpleado(id, payload, userId = null) {
 }
 
 export async function updateEstadoEmpleado(id, estado, userId = null) {
-  await getEmpleado(id);
-  await pool.execute('UPDATE empleado SET estado = ?, updated_by = ? WHERE id_empleado = ?', [estado, userId || null, id]);
-  return getEmpleado(id);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [empleados] = await connection.execute(
+      `SELECT id_empleado
+       FROM empleado
+       WHERE id_empleado = ? AND deleted_at IS NULL
+       FOR UPDATE`,
+      [id],
+    );
+    if (empleados.length === 0) throw ApiError.notFound('Empleado no encontrado');
+
+    if (estado === 'inactivo') {
+      const [cajasAbiertas] = await connection.execute(
+        `SELECT id_corte_caja
+         FROM corte_caja
+         WHERE id_empleado = ? AND estado = 'abierto' AND deleted_at IS NULL
+         LIMIT 1`,
+        [id],
+      );
+      if (cajasAbiertas.length > 0) {
+        throw ApiError.conflict('No se puede desactivar al empleado mientras tenga una caja abierta. Realiza primero el corte de caja.');
+      }
+    }
+
+    await connection.execute(
+      'UPDATE empleado SET estado = ?, updated_by = ? WHERE id_empleado = ?',
+      [estado, userId || null, id],
+    );
+    await connection.commit();
+    return getEmpleado(id);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 export async function updateSucursalEmpleado() {

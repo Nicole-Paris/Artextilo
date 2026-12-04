@@ -75,6 +75,7 @@ export default function SucursalesPage() {
   const [saving, setSaving] = useState(false);
   const [listaEmpleados, setListaEmpleados] = useState([]);
   const [sucursalSeleccionada, setSucursalSeleccionada] = useState(null);
+  const [busquedaEmpleado, setBusquedaEmpleado] = useState('');
 
   const [empleadoModalOpen, setEmpleadoModalOpen] = useState(false);
   const [editingEmpleado, setEditingEmpleado] = useState(null);
@@ -91,6 +92,8 @@ export default function SucursalesPage() {
 
   const [estadoTarget, setEstadoTarget] = useState(null);
   const [updatingEstadoId, setUpdatingEstadoId] = useState(null);
+  const [sucursalEstadoTarget, setSucursalEstadoTarget] = useState(null);
+  const [updatingSucursalEstadoId, setUpdatingSucursalEstadoId] = useState(null);
 
   const [success, setSuccess] = useState('');
 
@@ -277,6 +280,33 @@ export default function SucursalesPage() {
     }
   }
 
+  async function handleToggleEstadoSucursal(sucursal, nuevoEstado) {
+    if (!sucursal) return;
+    setUpdatingSucursalEstadoId(sucursal.id_sucursal);
+    setError('');
+    try {
+      const response = await sucursalesApi.update(sucursal.id_sucursal, {
+        nombre: sucursal.nombre,
+        direccion: sucursal.direccion,
+        ciudad: sucursal.ciudad,
+        estado_republica: sucursal.estado_republica,
+        codigo_postal: sucursal.codigo_postal,
+        telefono: sucursal.telefono,
+        horario: sucursal.horario,
+        estado: nuevoEstado,
+      });
+      setSuccess(response.message || (nuevoEstado === 'activa'
+        ? 'Sucursal activada correctamente.'
+        : 'Sucursal desactivada correctamente.'));
+      setSucursalEstadoTarget(null);
+      await loadSucursales();
+    } catch (requestError) {
+      setError(requestError.message || 'Error al cambiar el estado de la sucursal.');
+    } finally {
+      setUpdatingSucursalEstadoId(null);
+    }
+  }
+
   useEffect(() => {
     if (!success) return undefined;
     const timer = setTimeout(() => setSuccess(''), 4000);
@@ -367,15 +397,48 @@ export default function SucursalesPage() {
   }
 
   const countLabel = `${sucursales.length} ${sucursales.length === 1 ? 'sucursal registrada' : 'sucursales registradas'}`;
+  const empleadosAsignados = useMemo(
+    () => listaEmpleados.filter(
+      (empleado) => Number(empleado.id_sucursal) === Number(sucursalSeleccionada?.id_sucursal),
+    ),
+    [listaEmpleados, sucursalSeleccionada?.id_sucursal],
+  );
+  const empleadosFiltrados = useMemo(() => {
+    const query = busquedaEmpleado
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (!query) return empleadosAsignados;
+    return empleadosAsignados.filter((empleado) =>
+      `${empleado.nombre || ''} ${empleado.apellido_paterno || ''} ${empleado.apellido_materno || ''}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [busquedaEmpleado, empleadosAsignados]);
 
   function renderActions(sucursal) {
+    const activa = sucursal.estado === 'activa';
     return (
-      <IconButton
-        label={`Editar ${sucursal.nombre}`}
-        icon={Pencil}
-        variant="edit"
-        onClick={() => openEdit(sucursal)}
-      />
+      <>
+        <IconButton
+          label={`Editar ${sucursal.nombre}`}
+          icon={Pencil}
+          variant="edit"
+          onClick={() => openEdit(sucursal)}
+        />
+        <IconButton
+          label={`${activa ? 'Desactivar' : 'Activar'} ${sucursal.nombre}`}
+          icon={activa ? EyeOff : Eye}
+          variant={activa ? 'archive' : 'restore'}
+          loading={updatingSucursalEstadoId === sucursal.id_sucursal}
+          onClick={() => activa
+            ? setSucursalEstadoTarget(sucursal)
+            : handleToggleEstadoSucursal(sucursal, 'activa')}
+        />
+      </>
     );
   }
 
@@ -401,7 +464,7 @@ export default function SucursalesPage() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por nombre, dirección o teléfono…"
+              placeholder="Buscar por nombre o dirección "
               className={cn(inputClass(false), 'pl-9')}
               aria-label="Buscar sucursales"
             />
@@ -650,17 +713,35 @@ export default function SucursalesPage() {
           </div>
 
           <div className="p-4 sm:p-6">
-            {listaEmpleados.filter((e) => Number(e.id_sucursal) === Number(sucursalSeleccionada.id_sucursal)).length === 0 ? (
+            {empleadosAsignados.length > 0 && (
+              <div className="relative mb-4 w-full sm:max-w-sm">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={busquedaEmpleado}
+                  onChange={(event) => setBusquedaEmpleado(event.target.value)}
+                  placeholder="Buscar empleado por nombre..."
+                  className={cn(inputClass(false), 'pl-9')}
+                  aria-label="Buscar empleados por nombre"
+                />
+              </div>
+            )}
+            {empleadosAsignados.length === 0 ? (
               <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
                 <Users className="mx-auto h-8 w-8 text-muted/60 mb-2" />
                 <p className="font-semibold text-ink">No hay empleados asignados a esta sucursal</p>
                 <p className="mt-1 text-xs">Usa "Nuevo empleado" para dar de alta nuevo personal en esta sucursal.</p>
               </div>
+            ) : empleadosFiltrados.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+                <p className="font-semibold text-ink">No se encontraron empleados con ese nombre</p>
+              </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {listaEmpleados
-                  .filter((e) => Number(e.id_sucursal) === Number(sucursalSeleccionada.id_sucursal))
-                  .map((emp) => {
+                {empleadosFiltrados.map((emp) => {
                     const activo = emp.estado === 'activo';
                     return (
                       <div
@@ -1128,6 +1209,18 @@ export default function SucursalesPage() {
         onCancel={() => setEstadoTarget(null)}
         onConfirm={() => handleToggleEstado(estadoTarget, 'inactivo')}
         loading={updatingEstadoId === estadoTarget?.id_empleado}
+      />
+
+      <ConfirmDialog
+        open={Boolean(sucursalEstadoTarget)}
+        title="¿Desactivar sucursal?"
+        message={sucursalEstadoTarget
+          ? `Se desactivará ${sucursalEstadoTarget.nombre}. No se podrá usar para nuevas operaciones hasta que la vuelvas a activar.`
+          : ''}
+        confirmLabel="Desactivar sucursal"
+        onCancel={() => setSucursalEstadoTarget(null)}
+        onConfirm={() => handleToggleEstadoSucursal(sucursalEstadoTarget, 'inactiva')}
+        loading={updatingSucursalEstadoId === sucursalEstadoTarget?.id_sucursal}
       />
 
     </div>
