@@ -105,32 +105,17 @@ function getEstadosPosibles(pedido) {
   const saldoPendiente = Number(
     pedido.saldo_pendiente ?? (Number(pedido.total || 0) - totalPagado),
   );
+  const siguienteEstado = {
+    pendiente: { value: 'en_proceso', label: 'En proceso' },
+    en_proceso: { value: 'terminado', label: 'Terminado' },
+    terminado: { value: 'entregado', label: 'Entregado' },
+  }[pedido.estado];
 
-  const tieneAnticipo = totalPagado >= anticipoRequerido;
-  const estaLiquidado = saldoPendiente <= 0;
+  if (!siguienteEstado) return [];
+  if (pedido.estado === 'pendiente' && totalPagado < anticipoRequerido) return [];
+  if (siguienteEstado.value === 'entregado' && saldoPendiente > 0) return [];
 
-  const posibles = [];
-
-  if (pedido.estado === 'pendiente') {
-    if (tieneAnticipo) {
-      posibles.push({ value: 'en_proceso', label: 'En proceso' });
-      posibles.push({ value: 'terminado', label: 'Terminado' });
-    }
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  } else if (pedido.estado === 'en_proceso') {
-    posibles.push({ value: 'terminado', label: 'Terminado' });
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  } else if (pedido.estado === 'terminado') {
-    if (estaLiquidado) {
-      posibles.push({ value: 'entregado', label: 'Entregado' });
-    }
-  }
-
-  return posibles;
+  return [siguienteEstado];
 }
 
 const ORIGENES = [

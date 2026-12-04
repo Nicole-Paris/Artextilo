@@ -42,6 +42,7 @@ const EMPTY_FORM = {
   codigo_postal: '',
   telefono: '',
   horario: '',
+  estado: 'activa',
 };
 
 const EMPTY_EMPLEADO_FORM = {
@@ -312,6 +313,7 @@ export default function SucursalesPage() {
       codigo_postal: sucursal.codigo_postal,
       telefono: sucursal.telefono,
       horario: sucursal.horario,
+      estado: sucursal.estado || 'activa',
     });
     setFieldErrors({});
     setFormError('');
@@ -364,8 +366,7 @@ export default function SucursalesPage() {
     }
   }
 
-  const countLabel = `${sucursales.length} ${sucursales.length === 1 ? 'sucursal activa' : 'sucursales activas'
-    }`;
+  const countLabel = `${sucursales.length} ${sucursales.length === 1 ? 'sucursal registrada' : 'sucursales registradas'}`;
 
   function renderActions(sucursal) {
     return (
@@ -501,6 +502,16 @@ export default function SucursalesPage() {
                             <div className="min-w-0">
                               <p className="font-semibold text-ink flex items-center gap-2">
                                 {sucursal.nombre}
+                                <span
+                                  className={cn(
+                                    'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase',
+                                    sucursal.estado === 'activa'
+                                      ? 'bg-forest/10 text-forest'
+                                      : 'bg-red-100 text-red-700',
+                                  )}
+                                >
+                                  {sucursal.estado === 'activa' ? 'Activa' : 'Inactiva'}
+                                </span>
                                 {isSelected && (
                                   <span className="text-[10px] font-bold uppercase bg-forest text-white px-1.5 py-0.5 rounded">
                                     Seleccionada
@@ -566,6 +577,16 @@ export default function SucursalesPage() {
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-ink flex items-center gap-2">
                           {sucursal.nombre}
+                          <span
+                            className={cn(
+                              'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase',
+                              sucursal.estado === 'activa'
+                                ? 'bg-forest/10 text-forest'
+                                : 'bg-red-100 text-red-700',
+                            )}
+                          >
+                            {sucursal.estado === 'activa' ? 'Activa' : 'Inactiva'}
+                          </span>
                           {isSelected && (
                             <span className="text-[10px] font-bold uppercase bg-forest text-white px-1.5 py-0.5 rounded">
                               Seleccionada
@@ -722,7 +743,7 @@ export default function SucursalesPage() {
         description={
           editing
             ? 'Actualiza los datos de la sucursal seleccionada.'
-            : 'Registra un nuevo punto de venta.'
+            : 'Registrar una nueva sucursal'
         }
         footer={
           <>
@@ -885,6 +906,18 @@ export default function SucursalesPage() {
               maxLength={100}
               required
             />
+          </Field>
+
+          <Field label="Estado de sucursal" htmlFor="sucursal-estado-operativo">
+            <select
+              id="sucursal-estado-operativo"
+              value={form.estado}
+              onChange={(event) => updateField('estado', event.target.value)}
+              className={inputClass()}
+            >
+              <option value="activa">Activa</option>
+              <option value="inactiva">Inactiva</option>
+            </select>
           </Field>
         </form>
       </Modal>

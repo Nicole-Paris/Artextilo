@@ -71,6 +71,7 @@ export async function createSucursal(payload, userId = null) {
     codigo_postal,
     telefono,
     horario,
+    estado = 'activa',
   } = payload;
 
   const [existing] = await pool.execute(
@@ -87,8 +88,8 @@ export async function createSucursal(payload, userId = null) {
     await connection.beginTransaction();
 
     const [result] = await connection.execute(
-      `INSERT INTO sucursal (nombre, direccion, ciudad, estado_republica, codigo_postal, telefono, horario, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sucursal (nombre, direccion, ciudad, estado_republica, codigo_postal, telefono, horario, estado, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         nombre,
         direccion,
@@ -97,6 +98,7 @@ export async function createSucursal(payload, userId = null) {
         codigo_postal,
         telefono,
         horario,
+        estado,
         userId || null,
       ],
     );
@@ -131,6 +133,7 @@ export async function updateSucursal(id, payload, userId = null) {
     codigo_postal,
     telefono,
     horario,
+    estado,
   } = payload;
 
   await getSucursal(id);
@@ -149,7 +152,7 @@ export async function updateSucursal(id, payload, userId = null) {
 
   await pool.execute(
     `UPDATE sucursal
-     SET nombre = ?, direccion = ?, ciudad = ?, estado_republica = ?, codigo_postal = ?, telefono = ?, horario = ?, updated_by = ?
+     SET nombre = ?, direccion = ?, ciudad = ?, estado_republica = ?, codigo_postal = ?, telefono = ?, horario = ?, estado = COALESCE(?, estado), updated_by = ?
      WHERE id_sucursal = ?`,
     [
       nombre,
@@ -159,6 +162,7 @@ export async function updateSucursal(id, payload, userId = null) {
       codigo_postal,
       telefono,
       horario,
+      estado,
       userId || null,
       id,
     ],

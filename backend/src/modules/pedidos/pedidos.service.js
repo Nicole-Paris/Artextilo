@@ -1080,8 +1080,8 @@ export async function changeEstado(id, payload, userId = null) {
     }
 
     const allowedTransitions = {
-      pendiente: ['en_proceso', 'terminado', 'entregado'],
-      en_proceso: ['terminado', 'entregado'],
+      pendiente: ['en_proceso'],
+      en_proceso: ['terminado'],
       terminado: ['entregado'],
     };
 
@@ -1092,7 +1092,7 @@ export async function changeEstado(id, payload, userId = null) {
       );
     }
 
-    if (['en_proceso', 'terminado'].includes(payload.estado) && pedido.estado === 'pendiente') {
+    if (payload.estado === 'en_proceso' && pedido.estado === 'pendiente') {
       const totalPagado = await getTotalPagado(connection, id);
       if (totalPagado < Number(pedido.anticipo_requerido)) {
         const anticipoRequerido = Number(pedido.anticipo_requerido).toLocaleString('es-MX');
