@@ -507,393 +507,428 @@ export async function getPedido(id) {
   };
 }
 
-export async function createPedido(payload, userId = null, userRole = null) {
-  const {
-    id_cliente,
-    id_empleado,
-    id_sucursal,
-    es_venta_directa = false,
-    origen = 'presencial',
-    condicion_pago = 'contado',
-    forma_entrega = 'en_local',
-    direccion_entrega = null,
-    costo_envio = 0,
-    fecha_entrega_prometida = null,
-    descuento_tipo = 'ninguno',
-    descuento_monto = 0,
-    descuento_motivo = null,
-    id_descuento_autoriza = null,
-    observaciones = null,
-    productos = [],
-    servicios = [],
-    pago_inicial = null,
-  } = payload;
+async function prepararContenidoPedido(connection, payload) {
+  let cliente = null;
+  let idClienteFinal = payload.id_cliente;
+  if (!idClienteFinal) {
+    cliente = await getOrCreatePublicoGeneral(connection);
+    idClienteFinal = cliente.id_cliente;
+  } else {
+    cliente = await getClienteActivo(connection, idClienteFinal);
+  }
 
+  const empleado = await getEmpleadoActivo(connection, payload.id_empleado);
+  await getSucursalActiva(connection, payload.id_sucursal);
+  if (Number(empleado.id_sucursal) !== Number(payload.id_sucursal)) {
+    throw ApiError.badRequest(
+      'El empleado seleccionado no pertenece a la sucursal del pedido',
+    );
+  }
+
+  const productosNormalizados = mergeProductos(payload.productos);
+  if (productosNormalizados.length === 0 && payload.servicios.length === 0) {
+    throw ApiError.badRequest('El pedido debe incluir al menos un producto o servicio');
+  }
+  if (payload.es_venta_directa && productosNormalizados.length === 0) {
+    throw ApiError.badRequest('La venta en punto de venta debe incluir al menos un producto');
+  }
+
+  const detalles = [];
+  let subtotalProductos = 0;
+  let totalPiezas = 0;
+  for (const producto of productosNormalizados) {
+    const detalle = await validarProductoParaPedido(
+      connection,
+      producto.id_producto,
+      producto.cantidad,
+      payload.id_sucursal,
+    );
+    detalles.push(detalle);
+    subtotalProductos += detalle.subtotal;
+    totalPiezas += detalle.cantidad;
+  }
+
+  const serviciosNormalizados = payload.servicios.map((servicio) => ({
+    tipo: servicio.tipo,
+    descripcion: servicio.descripcion,
+    cantidad: Number(servicio.cantidad || 1),
+    precio: Number(servicio.precio || 0),
+    imagen: servicio.imagen || null,
+  }));
+  if (payload.es_venta_directa && serviciosNormalizados.length > 0) {
+    throw ApiError.badRequest('El punto de venta no admite servicios diferidos');
+  }
+
+  const subtotalServicios = serviciosNormalizados.reduce(
+    (total, servicio) => total + servicio.cantidad * servicio.precio,
+    0,
+  );
+
+  return {
+    cliente,
+    idClienteFinal,
+    detalles,
+    serviciosNormalizados,
+    subtotalProductos,
+    subtotalServicios,
+    subtotal: subtotalProductos + subtotalServicios,
+    totalPiezas,
+  };
+}
+
+async function calcularDescuentoPedido(
+  connection,
+  payload,
+  subtotal,
+  totalPiezas,
+  userId,
+  userRole,
+) {
+  let descuentoFinal = 0;
+  let idDescuentoAutoriza = payload.id_descuento_autoriza;
+
+  if (payload.descuento_tipo === 'mayoreo') {
+    const minimoPiezas = await getGlobalNumber(connection, 'mayoreo_minimo_piezas', 12);
+    const porcentaje = await getGlobalNumber(connection, 'descuento_mayoreo_porcentaje', 10);
+    if (totalPiezas >= minimoPiezas) {
+      descuentoFinal = Math.round((subtotal * porcentaje) / 100);
+    }
+  }
+
+  if (payload.descuento_tipo === 'manual') {
+    const normalizedRole = String(userRole || '').trim().toLowerCase();
+    if (!['administrador', 'admin'].includes(normalizedRole)) {
+      throw ApiError.forbidden(
+        'Solo el administrador tiene permiso para aplicar descuentos manuales',
+      );
+    }
+
+    idDescuentoAutoriza = userId || idDescuentoAutoriza || payload.id_empleado;
+    if (!idDescuentoAutoriza) {
+      throw ApiError.badRequest(
+        'El descuento manual requiere indicar al empleado que lo autoriza',
+      );
+    }
+    if (!payload.descuento_motivo) {
+      throw ApiError.badRequest('El descuento manual requiere un motivo');
+    }
+
+    await getEmpleadoActivo(connection, idDescuentoAutoriza);
+    descuentoFinal = Number(payload.descuento_monto);
+  }
+
+  if (descuentoFinal > subtotal) {
+    throw ApiError.badRequest('El descuento no puede exceder el subtotal del pedido');
+  }
+
+  return { descuentoFinal, idDescuentoAutoriza };
+}
+
+async function validarCreditoPedido(connection, payload, cliente, idClienteFinal, total) {
+  if (payload.condicion_pago !== 'credito') return;
+
+  if (payload.es_venta_directa) {
+    throw ApiError.badRequest('Las ventas directas en mostrador no admiten cr\u00e9dito.');
+  }
+  if (!cliente.tiene_credito) {
+    throw ApiError.badRequest('El cliente no tiene cr\u00e9dito habilitado');
+  }
+
+  const saldoActual = await getSaldoCreditoCliente(connection, idClienteFinal);
+  const limiteCredito = Number(cliente.limite_credito);
+  if (saldoActual + total > limiteCredito) {
+    throw ApiError.badRequest(
+      `El cliente excede su l\u00edmite de cr\u00e9dito. Saldo actual: ${saldoActual}, l\u00edmite: ${limiteCredito}`,
+    );
+  }
+}
+
+async function calcularTotalesPedido(connection, payload, contenido, descuentoFinal) {
+  if (payload.forma_entrega !== 'en_local' && !payload.direccion_entrega) {
+    throw ApiError.badRequest(
+      'La direcci\u00f3n de entrega es obligatoria para pedidos a domicilio o paqueter\u00eda',
+    );
+  }
+
+  const costoEnvioFinal = payload.forma_entrega === 'en_local'
+    ? 0
+    : Number(payload.costo_envio);
+  const total = contenido.subtotal - descuentoFinal + costoEnvioFinal;
+  if (total < 0) {
+    throw ApiError.badRequest('El total del pedido no puede ser negativo');
+  }
+
+  const anticipoPorcentaje = await getGlobalNumber(connection, 'anticipo_porcentaje', 50);
+  const anticipoRequerido = payload.es_venta_directa
+    ? total
+    : Math.ceil((total * anticipoPorcentaje) / 100);
+  const montoInicial = Number(payload.pago_inicial?.monto || 0);
+
+  if (total > 0 && !(montoInicial > 0)) {
+    throw ApiError.badRequest(
+      payload.es_venta_directa
+        ? 'La venta en punto de venta requiere cobro inmediato.'
+        : 'El anticipo es obligatorio para crear el pedido.',
+    );
+  }
+  if (payload.es_venta_directa && montoInicial < total) {
+    throw ApiError.badRequest(
+      `La venta en punto de venta debe ser liquidada al 100%. Monto requerido: ${total}.`,
+    );
+  }
+
+  await validarCreditoPedido(
+    connection,
+    payload,
+    contenido.cliente,
+    contenido.idClienteFinal,
+    total,
+  );
+
+  return { costoEnvioFinal, total, anticipoRequerido, montoInicial };
+}
+
+async function insertarPedido(
+  connection,
+  payload,
+  contenido,
+  totales,
+  descuentoFinal,
+  idDescuentoAutoriza,
+  userId,
+) {
+  const { es_venta_directa = false, id_empleado, id_sucursal } = payload;
+  const [pedidoResult] = await connection.execute(
+    `INSERT INTO pedido (
+       id_cliente, id_empleado, id_sucursal, es_venta_directa,
+       fecha_entrega_prometida, fecha_entrega_real, id_empleado_entrega,
+       origen, condicion_pago, forma_entrega, direccion_entrega, costo_envio,
+       total_piezas, subtotal_productos, subtotal_servicios, subtotal,
+       descuento_tipo, descuento_monto, descuento_motivo, id_descuento_autoriza,
+       total, anticipo_requerido, estado_pago, estado, observaciones, created_by
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
+    [
+      contenido.idClienteFinal,
+      id_empleado,
+      id_sucursal,
+      es_venta_directa ? 1 : 0,
+      es_venta_directa ? new Date() : payload.fecha_entrega_prometida,
+      es_venta_directa ? new Date() : null,
+      es_venta_directa ? id_empleado : null,
+      payload.origen,
+      payload.condicion_pago,
+      payload.forma_entrega,
+      payload.direccion_entrega,
+      totales.costoEnvioFinal,
+      contenido.totalPiezas,
+      contenido.subtotalProductos,
+      contenido.subtotalServicios,
+      contenido.subtotal,
+      payload.descuento_tipo,
+      descuentoFinal,
+      payload.descuento_motivo,
+      idDescuentoAutoriza || null,
+      totales.total,
+      totales.anticipoRequerido,
+      es_venta_directa ? 'entregado' : 'pendiente',
+      payload.observaciones,
+      userId || id_empleado,
+    ],
+  );
+
+  return pedidoResult.insertId;
+}
+
+async function insertarDetallesPedido(connection, idPedido, payload, detalles, userId) {
+  const idEmpleadoRegistro = userId || payload.id_empleado;
+  for (const detalle of detalles) {
+    const [detalleResult] = await connection.execute(
+      `INSERT INTO detalle_pedido (
+         id_pedido, id_producto, cantidad, precio_unitario, subtotal, created_by
+       ) VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        idPedido,
+        detalle.id_producto,
+        detalle.cantidad,
+        detalle.precio_unitario,
+        detalle.subtotal,
+        idEmpleadoRegistro,
+      ],
+    );
+
+    if (!detalle.id_inventario || detalle.cantidad_a_descontar <= 0) continue;
+
+    await connection.execute(
+      `UPDATE inventario
+       SET stock_actual = stock_actual - ?, updated_by = ?
+       WHERE id_inventario = ?`,
+      [detalle.cantidad_a_descontar, idEmpleadoRegistro, detalle.id_inventario],
+    );
+    await connection.execute(
+      `INSERT INTO movimiento_inventario (
+         id_inventario, id_pedido, id_detalle_pedido, cantidad, tipo, motivo, created_by
+       ) VALUES (?, ?, ?, ?, 'salida', ?, ?)`,
+      [
+        detalle.id_inventario,
+        idPedido,
+        detalleResult.insertId,
+        detalle.cantidad_a_descontar,
+        payload.es_venta_directa
+          ? 'Salida por venta en punto de venta'
+          : 'Salida por venta de pedido',
+        idEmpleadoRegistro,
+      ],
+    );
+  }
+}
+
+async function insertarServiciosPedido(connection, idPedido, servicios, userId, idEmpleado) {
+  for (const servicio of servicios) {
+    await connection.execute(
+      `INSERT INTO pedido_servicio (
+         id_pedido, tipo, descripcion, cantidad, precio, imagen, created_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        idPedido,
+        servicio.tipo,
+        servicio.descripcion,
+        servicio.cantidad,
+        servicio.precio,
+        servicio.imagen,
+        userId || idEmpleado,
+      ],
+    );
+  }
+}
+
+async function registrarPagoInicial(connection, idPedido, payload, totales, userId) {
+  const { montoInicial, total, anticipoRequerido } = totales;
+  if (montoInicial <= 0) return 0;
+
+  if (payload.pago_inicial.metodo_pago === 'credito' && payload.condicion_pago !== 'credito') {
+    throw ApiError.badRequest('Solo los pedidos a credito pueden pagarse con credito');
+  }
+  if (montoInicial < anticipoRequerido && montoInicial < total) {
+    throw ApiError.badRequest(`El anticipo minimo es ${anticipoRequerido}.`);
+  }
+  if (montoInicial > total) {
+    throw ApiError.badRequest('El pago inicial no puede exceder el total del pedido');
+  }
+
+  const idEmpleadoPago = Number(payload.pago_inicial.id_empleado || payload.id_empleado);
+  const empleadoPago = await getEmpleadoActivo(connection, idEmpleadoPago);
+  if (Number(empleadoPago.id_sucursal) !== Number(payload.id_sucursal)) {
+    throw ApiError.badRequest(
+      'El empleado que recibe el pago no pertenece a la sucursal del pedido',
+    );
+  }
+
+  const idCorteCaja = await getOpenCorteId(connection, idEmpleadoPago);
+  const concepto = payload.es_venta_directa || montoInicial >= total
+    ? 'liquidacion'
+    : 'anticipo';
+  await connection.execute(
+    `INSERT INTO pago (
+       id_pedido, id_empleado, id_corte_caja, monto, metodo_pago,
+       concepto_pago, referencia, created_by
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      idPedido,
+      idEmpleadoPago,
+      idCorteCaja,
+      montoInicial,
+      payload.pago_inicial.metodo_pago,
+      concepto,
+      payload.pago_inicial.referencia || null,
+      userId || idEmpleadoPago,
+    ],
+  );
+  return montoInicial;
+}
+
+function obtenerEstadoPago(total, totalPagado) {
+  if (total === 0 || totalPagado >= total) return 'liquidado';
+  if (totalPagado > 0) return 'parcial';
+  return 'pendiente';
+}
+
+export async function createPedido(payload, userId = null, userRole = null) {
+  const normalizedPayload = {
+    id_cliente: payload.id_cliente,
+    id_empleado: payload.id_empleado,
+    id_sucursal: payload.id_sucursal,
+    es_venta_directa: payload.es_venta_directa ?? false,
+    origen: payload.origen ?? 'presencial',
+    condicion_pago: payload.condicion_pago ?? 'contado',
+    forma_entrega: payload.forma_entrega ?? 'en_local',
+    direccion_entrega: payload.direccion_entrega ?? null,
+    costo_envio: payload.costo_envio ?? 0,
+    fecha_entrega_prometida: payload.fecha_entrega_prometida ?? null,
+    descuento_tipo: payload.descuento_tipo ?? 'ninguno',
+    descuento_monto: payload.descuento_monto ?? 0,
+    descuento_motivo: payload.descuento_motivo ?? null,
+    id_descuento_autoriza: payload.id_descuento_autoriza ?? null,
+    observaciones: payload.observaciones ?? null,
+    productos: payload.productos ?? [],
+    servicios: payload.servicios ?? [],
+    pago_inicial: payload.pago_inicial ?? null,
+  };
   const connection = await pool.getConnection();
 
   try {
     await connection.beginTransaction();
-
-    let cliente = null;
-    let idClienteFinal = id_cliente;
-    if (!idClienteFinal) {
-      cliente = await getOrCreatePublicoGeneral(connection);
-      idClienteFinal = cliente.id_cliente;
-    } else {
-      cliente = await getClienteActivo(connection, idClienteFinal);
-    }
-    const empleado = await getEmpleadoActivo(connection, id_empleado);
-    await getSucursalActiva(connection, id_sucursal);
-
-    if (Number(empleado.id_sucursal) !== Number(id_sucursal)) {
-      throw ApiError.badRequest(
-        'El empleado seleccionado no pertenece a la sucursal del pedido',
-      );
-    }
-
-    const productosNormalizados = mergeProductos(productos);
-    if (productosNormalizados.length === 0 && servicios.length === 0) {
-      throw ApiError.badRequest('El pedido debe incluir al menos un producto o servicio');
-    }
-
-    if (es_venta_directa && productosNormalizados.length === 0) {
-      throw ApiError.badRequest('La venta en punto de venta debe incluir al menos un producto');
-    }
-
-    const detalles = [];
-    let subtotalProductos = 0;
-    let totalPiezas = 0;
-
-    for (const producto of productosNormalizados) {
-      const detalle = await validarProductoParaPedido(
-        connection,
-        producto.id_producto,
-        producto.cantidad,
-        id_sucursal,
-      );
-
-      detalles.push(detalle);
-      subtotalProductos += detalle.subtotal;
-      totalPiezas += detalle.cantidad;
-    }
-
-    const serviciosNormalizados = servicios.map((servicio) => ({
-      tipo: servicio.tipo,
-      descripcion: servicio.descripcion,
-      cantidad: Number(servicio.cantidad || 1),
-      precio: Number(servicio.precio || 0),
-      imagen: servicio.imagen || null,
-    }));
-
-    if (es_venta_directa && serviciosNormalizados.length > 0) {
-      throw ApiError.badRequest('El punto de venta no admite servicios diferidos');
-    }
-
-    const subtotalServicios = serviciosNormalizados.reduce(
-      (total, servicio) => total + servicio.cantidad * servicio.precio,
-      0,
-    );
-    const subtotal = subtotalProductos + subtotalServicios;
-
-    let descuentoFinal = 0;
-    if (descuento_tipo === 'mayoreo') {
-      const minimoPiezas = await getGlobalNumber(
-        connection,
-        'mayoreo_minimo_piezas',
-        12,
-      );
-      const porcentaje = await getGlobalNumber(
-        connection,
-        'descuento_mayoreo_porcentaje',
-        10,
-      );
-
-      if (totalPiezas >= minimoPiezas) {
-        descuentoFinal = Math.round((subtotal * porcentaje) / 100);
-      }
-    } else if (descuento_tipo === 'manual') {
-      const normalizedRole = String(userRole || '').trim().toLowerCase();
-      if (!['administrador', 'admin'].includes(normalizedRole)) {
-        throw ApiError.forbidden(
-          'Solo el administrador tiene permiso para aplicar descuentos manuales',
-        );
-      }
-
-      const idAutorizaFinal = userId || id_descuento_autoriza || id_empleado;
-      if (!idAutorizaFinal) {
-        throw ApiError.badRequest(
-          'El descuento manual requiere indicar al empleado que lo autoriza',
-        );
-      }
-      if (!descuento_motivo) {
-        throw ApiError.badRequest('El descuento manual requiere un motivo');
-      }
-
-      await getEmpleadoActivo(connection, idAutorizaFinal);
-      descuentoFinal = Number(descuento_monto);
-      id_descuento_autoriza = idAutorizaFinal;
-    }
-
-    if (descuentoFinal > subtotal) {
-      throw ApiError.badRequest('El descuento no puede exceder el subtotal del pedido');
-    }
-
-    if (forma_entrega !== 'en_local' && !direccion_entrega) {
-      throw ApiError.badRequest(
-        'La dirección de entrega es obligatoria para pedidos a domicilio o paquetería',
-      );
-    }
-
-    const costoEnvioFinal = forma_entrega === 'en_local' ? 0 : Number(costo_envio);
-    const total = subtotal - descuentoFinal + costoEnvioFinal;
-    if (total < 0) {
-      throw ApiError.badRequest('El total del pedido no puede ser negativo');
-    }
-
-    const anticipoPorcentaje = await getGlobalNumber(
+    const contenido = await prepararContenidoPedido(connection, normalizedPayload);
+    const { descuentoFinal, idDescuentoAutoriza } = await calcularDescuentoPedido(
       connection,
-      'anticipo_porcentaje',
-      50,
+      normalizedPayload,
+      contenido.subtotal,
+      contenido.totalPiezas,
+      userId,
+      userRole,
     );
-    const anticipoRequerido = es_venta_directa ? total : Math.ceil((total * anticipoPorcentaje) / 100);
-    const montoInicial = Number(pago_inicial?.monto || 0);
-
-    if (total > 0 && !(montoInicial > 0)) {
-      throw ApiError.badRequest(
-        es_venta_directa
-          ? 'La venta en punto de venta requiere cobro inmediato.'
-          : 'El anticipo es obligatorio para crear el pedido.',
-      );
-    }
-
-    if (es_venta_directa && montoInicial < total) {
-      throw ApiError.badRequest(
-        `La venta en punto de venta debe ser liquidada al 100%. Monto requerido: ${total}.`,
-      );
-    }
-
-    if (condicion_pago === 'credito') {
-      if (es_venta_directa) {
-        throw ApiError.badRequest('Las ventas directas en mostrador no admiten crédito.');
-      }
-      if (!cliente.tiene_credito) {
-        throw ApiError.badRequest('El cliente no tiene crédito habilitado');
-      }
-
-      const saldoActual = await getSaldoCreditoCliente(connection, idClienteFinal);
-      const limiteCredito = Number(cliente.limite_credito);
-      if (saldoActual + total > limiteCredito) {
-        throw ApiError.badRequest(
-          `El cliente excede su límite de crédito. Saldo actual: ${saldoActual}, límite: ${limiteCredito}`,
-        );
-      }
-    }
-
-    const [pedidoResult] = await connection.execute(
-      `INSERT INTO pedido (
-         id_cliente,
-         id_empleado,
-         id_sucursal,
-         es_venta_directa,
-         fecha_entrega_prometida,
-         fecha_entrega_real,
-         id_empleado_entrega,
-         origen,
-         condicion_pago,
-         forma_entrega,
-         direccion_entrega,
-         costo_envio,
-         total_piezas,
-         subtotal_productos,
-         subtotal_servicios,
-         subtotal,
-         descuento_tipo,
-         descuento_monto,
-         descuento_motivo,
-         id_descuento_autoriza,
-         total,
-         anticipo_requerido,
-         estado_pago,
-         estado,
-         observaciones,
-         created_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
-      [
-        idClienteFinal,
-        id_empleado,
-        id_sucursal,
-        es_venta_directa ? 1 : 0,
-        es_venta_directa ? new Date() : fecha_entrega_prometida,
-        es_venta_directa ? new Date() : null,
-        es_venta_directa ? id_empleado : null,
-        origen,
-        condicion_pago,
-        forma_entrega,
-        direccion_entrega,
-        costoEnvioFinal,
-        totalPiezas,
-        subtotalProductos,
-        subtotalServicios,
-        subtotal,
-        descuento_tipo,
-        descuentoFinal,
-        descuento_motivo,
-        id_descuento_autoriza || null,
-        total,
-        anticipoRequerido,
-        es_venta_directa ? 'entregado' : 'pendiente',
-        observaciones,
-        userId || id_empleado,
-      ],
+    const totales = await calcularTotalesPedido(
+      connection,
+      normalizedPayload,
+      contenido,
+      descuentoFinal,
+    );
+    const idPedido = await insertarPedido(
+      connection,
+      normalizedPayload,
+      contenido,
+      totales,
+      descuentoFinal,
+      idDescuentoAutoriza,
+      userId,
     );
 
-    const idPedido = pedidoResult.insertId;
-
-    for (const detalle of detalles) {
-      const [detalleResult] = await connection.execute(
-        `INSERT INTO detalle_pedido (
-           id_pedido,
-           id_producto,
-           cantidad,
-           precio_unitario,
-           subtotal,
-           created_by
-         ) VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          idPedido,
-          detalle.id_producto,
-          detalle.cantidad,
-          detalle.precio_unitario,
-          detalle.subtotal,
-          userId || id_empleado,
-        ],
-      );
-
-      // Restar del inventario únicamente si está en inventario y hay piezas a descontar
-      if (detalle.id_inventario && detalle.cantidad_a_descontar > 0) {
-        await connection.execute(
-          `UPDATE inventario
-           SET stock_actual = stock_actual - ?, updated_by = ?
-           WHERE id_inventario = ?`,
-          [detalle.cantidad_a_descontar, userId || id_empleado, detalle.id_inventario],
-        );
-
-        await connection.execute(
-          `INSERT INTO movimiento_inventario (
-             id_inventario,
-             id_pedido,
-             id_detalle_pedido,
-             cantidad,
-             tipo,
-             motivo,
-             created_by
-           ) VALUES (?, ?, ?, ?, 'salida', ?, ?)`,
-          [
-            detalle.id_inventario,
-            idPedido,
-            detalleResult.insertId,
-            detalle.cantidad_a_descontar,
-            es_venta_directa ? 'Salida por venta en punto de venta' : 'Salida por venta de pedido',
-            userId || id_empleado,
-          ],
-        );
-      }
-    }
-
-    for (const servicio of serviciosNormalizados) {
-      await connection.execute(
-        `INSERT INTO pedido_servicio (
-           id_pedido,
-           tipo,
-           descripcion,
-           cantidad,
-           precio,
-           imagen,
-           created_by
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          idPedido,
-          servicio.tipo,
-          servicio.descripcion,
-          servicio.cantidad,
-          servicio.precio,
-          servicio.imagen,
-          userId || id_empleado,
-        ],
-      );
-    }
-
-    let totalPagado = 0;
-
-    if (montoInicial > 0) {
-      if (pago_inicial.metodo_pago === 'credito' && condicion_pago !== 'credito') {
-        throw ApiError.badRequest('Solo los pedidos a crédito pueden pagarse con crédito');
-      }
-
-      if (montoInicial < anticipoRequerido && montoInicial < total) {
-        throw ApiError.badRequest(
-          `El anticipo mínimo es ${anticipoRequerido}.`,
-        );
-      }
-
-      if (montoInicial > total) {
-        throw ApiError.badRequest('El pago inicial no puede exceder el total del pedido');
-      }
-
-      const idEmpleadoPago = Number(pago_inicial.id_empleado || id_empleado);
-      const empleadoPago = await getEmpleadoActivo(connection, idEmpleadoPago);
-
-      if (Number(empleadoPago.id_sucursal) !== Number(id_sucursal)) {
-        throw ApiError.badRequest(
-          'El empleado que recibe el pago no pertenece a la sucursal del pedido',
-        );
-      }
-
-      const idCorteCaja = await getOpenCorteId(connection, idEmpleadoPago);
-      const concepto = es_venta_directa
-        ? 'liquidacion'
-        : montoInicial >= total
-          ? 'liquidacion'
-          : 'anticipo';
-
-      await connection.execute(
-        `INSERT INTO pago (
-           id_pedido,
-           id_empleado,
-           id_corte_caja,
-           monto,
-           metodo_pago,
-           concepto_pago,
-           referencia,
-           created_by
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          idPedido,
-          idEmpleadoPago,
-          idCorteCaja,
-          montoInicial,
-          pago_inicial.metodo_pago,
-          concepto,
-          pago_inicial.referencia || null,
-          userId || idEmpleadoPago,
-        ],
-      );
-
-      totalPagado = montoInicial;
-    }
-
-    let estadoPago = 'pendiente';
-    if (total === 0 || totalPagado >= total) {
-      estadoPago = 'liquidado';
-    } else if (totalPagado > 0) {
-      estadoPago = 'parcial';
-    }
+    await insertarDetallesPedido(
+      connection,
+      idPedido,
+      normalizedPayload,
+      contenido.detalles,
+      userId,
+    );
+    await insertarServiciosPedido(
+      connection,
+      idPedido,
+      contenido.serviciosNormalizados,
+      userId,
+      normalizedPayload.id_empleado,
+    );
+    const totalPagado = await registrarPagoInicial(
+      connection,
+      idPedido,
+      normalizedPayload,
+      totales,
+      userId,
+    );
+    const estadoPago = obtenerEstadoPago(totales.total, totalPagado);
 
     await connection.execute(
       'UPDATE pedido SET estado_pago = ? WHERE id_pedido = ?',
       [estadoPago, idPedido],
     );
-
     await connection.commit();
     return getPedido(idPedido);
   } catch (error) {
