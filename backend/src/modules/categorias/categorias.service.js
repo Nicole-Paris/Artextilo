@@ -79,12 +79,32 @@ export async function updateCategoria(id, { nombre, descripcion, estado }, userI
     throw ApiError.conflict('Ya existe otra categoría con ese nombre');
   }
 
-  await pool.execute(
-    `UPDATE categoria_producto
-     SET nombre = ?, descripcion = ?, estado = COALESCE(?, estado), updated_by = ?
-     WHERE id_categoria = ? AND deleted_at IS NULL`,
-    [nombre, descripcion, estado, userId || null, id],
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      `UPDATE categoria_producto
+       SET nombre = ?, descripcion = ?, estado = COALESCE(?, estado), updated_by = ?
+       WHERE id_categoria = ? AND deleted_at IS NULL`,
+      [nombre, descripcion, estado, userId || null, id],
+    );
+
+    if (estado === 'inactivo') {
+      await connection.execute(
+        `UPDATE producto
+         SET estado = 'inactivo', updated_by = ?
+         WHERE id_categoria = ? AND estado = 'activo' AND deleted_at IS NULL`,
+        [userId || null, id],
+      );
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 
   return getCategoria(id);
 }

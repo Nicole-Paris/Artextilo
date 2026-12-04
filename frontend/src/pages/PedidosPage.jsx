@@ -609,7 +609,7 @@ export default function PedidosPage() {
 
     async function loadInventario() {
       try {
-        const response = await inventarioApi.list({ id_sucursal: createForm.id_sucursal });
+        const response = await inventarioApi.list({ id_sucursal: createForm.id_sucursal, solo_disponibles: true });
         if (active) setInventario(response.data || []);
       } catch (requestError) {
         console.error('Error al cargar inventario:', requestError);
