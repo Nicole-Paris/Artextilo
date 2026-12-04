@@ -1,9 +1,12 @@
 import { z } from 'zod';
 
+const PASSWORD_POLICY_MSG =
+  'La contraseña debe tener como mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 símbolo';
+
 const contrasenaSchema = z
-  .string({ error: 'La contraseña es débil' })
-  .min(8, 'La contraseña es débil')
-  .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).+$/, 'La contraseña es débil');
+  .string({ error: PASSWORD_POLICY_MSG })
+  .min(8, PASSWORD_POLICY_MSG)
+  .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).+$/, PASSWORD_POLICY_MSG);
 
 const horarioSchema = z
   .string()

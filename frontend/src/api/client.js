@@ -23,10 +23,14 @@ export async function request(path, options = {}) {
   const body = contentType.includes('application/json') ? await response.json() : null;
 
   if (!response.ok) {
-    if (response.status === 401 && !path.includes('/auth/login')) {
+    const publicPaths = ['/login', '/recuperar-contrasena'];
+    const isAuthOrLogoRequest =
+      path.includes('/auth/') || path.includes('/global-values/logo');
+
+    if (response.status === 401 && !isAuthOrLogoRequest) {
       localStorage.removeItem('artextilo_token');
       localStorage.removeItem('artextilo_empleado');
-      if (window.location.pathname !== '/login') {
+      if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';
       }
     }

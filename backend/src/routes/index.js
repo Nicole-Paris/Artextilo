@@ -12,6 +12,7 @@ import rolesRoutes from '../modules/roles/roles.routes.js';
 import sucursalesRoutes from '../modules/sucursales/sucursales.routes.js';
 import authRoutes from '../modules/auth/auth.routes.js';
 import globalValuesRoutes from '../modules/global-values/global-values.routes.js';
+import { getLogoHandler } from '../modules/global-values/global-values.controller.js';
 import reportesRoutes from '../modules/reportes/reportes.routes.js';
 
 const router = Router();
@@ -20,6 +21,7 @@ const router = Router();
 router.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+router.get('/global-values/logo', getLogoHandler);
 router.use('/auth', authRoutes);
 
 // Rutas protegidas con autenticación obligatoria

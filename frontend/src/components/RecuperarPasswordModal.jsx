@@ -13,6 +13,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { authApi } from '../api/auth.js';
+import PasswordRequirements from './PasswordRequirements.jsx';
+import { isValidPassword, PASSWORD_POLICY_MESSAGE } from '../lib/password.js';
 
 export default function RecuperarPasswordModal({
   open,
@@ -132,8 +134,8 @@ export default function RecuperarPasswordModal({
       setError('Ingresa la nueva contraseña.');
       return;
     }
-    if (nuevaContrasena.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    if (!isValidPassword(nuevaContrasena)) {
+      setError(PASSWORD_POLICY_MESSAGE);
       return;
     }
     if (nuevaContrasena !== confirmarContrasena) {
@@ -356,9 +358,9 @@ export default function RecuperarPasswordModal({
                     type={mostrarContrasena ? 'text' : 'password'}
                     value={nuevaContrasena}
                     onChange={(e) => setNuevaContrasena(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 8 caracteres"
                     required
-                    minLength={6}
+                    minLength={8}
                     disabled={cargando}
                     className="w-full rounded-xl border border-[#E5E5E5] bg-white py-2.5 pl-10 pr-10 text-sm text-black outline-none focus:border-[#AF9241] focus:ring-2 focus:ring-[#AF9241]/20 disabled:bg-gray-100"
                   />
@@ -372,6 +374,8 @@ export default function RecuperarPasswordModal({
                 </div>
               </div>
 
+              <PasswordRequirements password={nuevaContrasena} />
+
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-black">
                   Confirmar nueva contraseña
@@ -384,7 +388,7 @@ export default function RecuperarPasswordModal({
                     onChange={(e) => setConfirmarContrasena(e.target.value)}
                     placeholder="Repite la contraseña"
                     required
-                    minLength={6}
+                    minLength={8}
                     disabled={cargando}
                     className="w-full rounded-xl border border-[#E5E5E5] bg-white py-2.5 pl-10 pr-10 text-sm text-black outline-none focus:border-[#AF9241] focus:ring-2 focus:ring-[#AF9241]/20 disabled:bg-gray-100"
                   />

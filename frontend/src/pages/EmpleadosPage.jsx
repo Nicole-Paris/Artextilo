@@ -21,8 +21,11 @@ import Field, { inputClass } from '../components/Field.jsx';
 import IconButton from '../components/IconButton.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import PasswordRequirements from '../components/PasswordRequirements.jsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import { cn } from '../lib/cn.js';
+import { isValidPassword, PASSWORD_POLICY_MESSAGE } from '../lib/password.js';
+import { formatRole } from '../lib/roles.js';
 
 const EMPTY_FORM = {
   nombre: '',
@@ -54,16 +57,6 @@ function fullName(empleado) {
   return [empleado.nombre, empleado.apellido_paterno, empleado.apellido_materno]
     .filter(Boolean)
     .join(' ');
-}
-
-function isValidPassword(password) {
-  return (
-    password.length >= 8 &&
-    /[A-Z]/.test(password) &&
-    /[a-z]/.test(password) &&
-    /\d/.test(password) &&
-    /[^A-Za-z\d]/.test(password)
-  );
 }
 
 function validateForm(form, { editing }) {
@@ -110,7 +103,7 @@ function validateForm(form, { editing }) {
   }
 
   if ((!editing || form.contrasena) && !isValidPassword(form.contrasena)) {
-    errors.contrasena = 'La contraseña es débil';
+    errors.contrasena = PASSWORD_POLICY_MESSAGE;
   }
 
   if (!form.id_rol) {
@@ -521,7 +514,7 @@ export default function EmpleadosPage() {
                       </td>
                       <td className="px-4 py-4 text-muted sm:px-6">
                         <span className="inline-flex items-center rounded-lg bg-sand/60 px-2.5 py-1 text-xs font-semibold capitalize text-ink">
-                          {empleado.rol}
+                          {formatRole(empleado.rol)}
                         </span>
                       </td>
                       <td className="px-4 py-4 sm:px-6">{renderEstadoBadge(empleado)}</td>
@@ -551,7 +544,7 @@ export default function EmpleadosPage() {
                       </p>
                       <div className="mt-2 flex flex-col gap-1 text-xs leading-5 text-muted sm:flex-row sm:flex-wrap sm:gap-x-4">
                         <span>{empleado.telefono}</span>
-                        <span>Rol: {empleado.rol}</span>
+                        <span>Rol: {formatRole(empleado.rol)}</span>
                       </div>
                     </div>
                   </div>
@@ -751,6 +744,10 @@ export default function EmpleadosPage() {
             </button>
           </div>
 
+          {(!editing || form.contrasena) && (
+            <PasswordRequirements password={form.contrasena} />
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Hora entrada"
@@ -809,7 +806,7 @@ export default function EmpleadosPage() {
               <option value="">Selecciona un rol</option>
               {roles.map((rol) => (
                 <option key={rol.id_rol} value={rol.id_rol}>
-                  {rol.nombre ? rol.nombre.charAt(0).toUpperCase() + rol.nombre.slice(1) : ''}
+                  {formatRole(rol.nombre)}
                 </option>
               ))}
             </select>
