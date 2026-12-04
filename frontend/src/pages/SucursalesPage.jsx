@@ -729,17 +729,19 @@ export default function SucursalesPage() {
                 />
               </div>
             )}
-            {empleadosAsignados.length === 0 ? (
+            {empleadosAsignados.length === 0 && (
               <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
                 <Users className="mx-auto h-8 w-8 text-muted/60 mb-2" />
                 <p className="font-semibold text-ink">No hay empleados asignados a esta sucursal</p>
                 <p className="mt-1 text-xs">Usa "Nuevo empleado" para dar de alta nuevo personal en esta sucursal.</p>
               </div>
-            ) : empleadosFiltrados.length === 0 ? (
+            )}
+            {empleadosAsignados.length > 0 && empleadosFiltrados.length === 0 && (
               <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
                 <p className="font-semibold text-ink">No se encontraron empleados con ese nombre</p>
               </div>
-            ) : (
+            )}
+            {empleadosFiltrados.length > 0 && (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {empleadosFiltrados.map((emp) => {
                     const activo = emp.estado === 'activo';

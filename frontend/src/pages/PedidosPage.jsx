@@ -104,6 +104,12 @@ function puedeEditarPedido(pedido) {
   return Boolean(pedido && ['pendiente', 'en_proceso'].includes(pedido.estado) && !pedido.es_venta_directa);
 }
 
+function crearFirmaEdicionPedido(formulario, aplicarDescuentoManual) {
+  const datosEditables = { ...formulario };
+  delete datosEditables.pago_inicial;
+  return JSON.stringify({ datosEditables, aplicarDescuentoManual });
+}
+
 function toDateTimeLocal(value) {
   if (!value) return '';
   const date = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'));
@@ -356,6 +362,7 @@ export default function PedidosPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingPedidoId, setEditingPedidoId] = useState(null);
+  const [firmaEdicionInicial, setFirmaEdicionInicial] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_FORM);
   const [createError, setCreateError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -363,6 +370,11 @@ export default function PedidosPage() {
   const [checkingCaja, setCheckingCaja] = useState(false);
   const [createPagoTouched, setCreatePagoTouched] = useState({});
   const [aplicarDescuentoManual, setAplicarDescuentoManual] = useState(false);
+  const hayCambiosEnEdicion = Boolean(
+    editingPedidoId &&
+      firmaEdicionInicial &&
+      firmaEdicionInicial !== crearFirmaEdicionPedido(createForm, aplicarDescuentoManual),
+  );
 
   const [clienteSearchOpen, setClienteSearchOpen] = useState(false);
 
@@ -827,6 +839,7 @@ export default function PedidosPage() {
   function abrirNuevoPedido() {
     const { idEmpleado, idSucursal } = resolveDefaultContext();
     setEditingPedidoId(null);
+    setFirmaEdicionInicial(null);
 
     setCreateForm({
       ...EMPTY_FORM,
@@ -848,8 +861,8 @@ export default function PedidosPage() {
   function prepararEdicionPedido(pedido) {
     if (!puedeEditarPedido(pedido)) return;
     const cliente = clientes.find((item) => Number(item.id_cliente) === Number(pedido.id_cliente));
-    setEditingPedidoId(pedido.id_pedido);
-    setCreateForm({
+    const aplicarDescuentoManualInicial = pedido.descuento_tipo === 'manual';
+    const formularioEdicion = {
       ...EMPTY_FORM,
       id_cliente: String(pedido.id_cliente),
       cliente_texto: cliente ? formatClienteOption(cliente) : pedido.cliente_nombre || '',
@@ -886,8 +899,13 @@ export default function PedidosPage() {
         referencia: '',
         id_empleado: String(pedido.id_empleado),
       },
-    });
-    setAplicarDescuentoManual(pedido.descuento_tipo === 'manual');
+    };
+    setEditingPedidoId(pedido.id_pedido);
+    setCreateForm(formularioEdicion);
+    setAplicarDescuentoManual(aplicarDescuentoManualInicial);
+    setFirmaEdicionInicial(
+      crearFirmaEdicionPedido(formularioEdicion, aplicarDescuentoManualInicial),
+    );
     setCreateError('');
     setCreatePagoTouched({});
     setCreateOpen(true);
@@ -1198,6 +1216,8 @@ export default function PedidosPage() {
   async function handleCrearPedido(event) {
     event.preventDefault();
 
+    if (editingPedidoId && !hayCambiosEnEdicion) return;
+
     const fallbackContext = resolveDefaultContext();
     const idEmpleadoFinal = createForm.id_empleado || fallbackContext.idEmpleado;
     const idSucursalFinal = createForm.id_sucursal || fallbackContext.idSucursal;
@@ -1300,10 +1320,22 @@ export default function PedidosPage() {
       setCreateError('');
       setSuccess('');
 
+      let idClientePayload = null;
+      if (editingPedidoId) {
+        idClientePayload = Number(createForm.id_cliente);
+      } else if (matchedCliente) {
+        idClientePayload = Number(matchedCliente.id_cliente);
+      }
+
+      let descuentoMonto = 0;
+      if (totals.descuentoTipo === 'manual') {
+        descuentoMonto = Number(createForm.descuento_monto) || 0;
+      } else if (totals.descuentoTipo === 'mayoreo') {
+        descuentoMonto = totals.descuentoMayoreo;
+      }
+
       const pedidoPayload = {
-        id_cliente: editingPedidoId
-          ? Number(createForm.id_cliente)
-          : matchedCliente ? Number(matchedCliente.id_cliente) : null,
+        id_cliente: idClientePayload,
         cliente_nombre: matchedCliente ? undefined : clienteTextoLimpio,
         id_empleado: Number(idEmpleadoFinal),
         id_sucursal: Number(idSucursalFinal),
@@ -1322,12 +1354,7 @@ export default function PedidosPage() {
           ? createForm.fecha_entrega_prometida.replace('T', ' ')
           : null,
         descuento_tipo: totals.descuentoTipo,
-        descuento_monto:
-          totals.descuentoTipo === 'manual'
-            ? Number(createForm.descuento_monto) || 0
-            : totals.descuentoTipo === 'mayoreo'
-              ? totals.descuentoMayoreo
-              : 0,
+        descuento_monto: descuentoMonto,
         descuento_motivo:
           totals.descuentoTipo === 'manual'
             ? createForm.descuento_motivo.trim()
@@ -1360,6 +1387,7 @@ export default function PedidosPage() {
 
       setCreateOpen(false);
       setEditingPedidoId(null);
+      setFirmaEdicionInicial(null);
       await loadPedidos();
     } catch (requestError) {
       setCreateError(requestError.message);
@@ -1978,11 +2006,12 @@ export default function PedidosPage() {
                   form="form-nuevo-pedido"
                   loading={saving}
                   disabled={
-                    !editingPedidoId && (
+                    (Boolean(editingPedidoId) && !hayCambiosEnEdicion) ||
+                    (!editingPedidoId && (
                       checkingCaja ||
                       !cajaAbierta ||
                       (totals.total > 0 && hasCreatePagoErrors)
-                    )
+                    ))
                   }
                 >
                   {editingPedidoId ? 'Guardar cambios' : 'Crear pedido'}

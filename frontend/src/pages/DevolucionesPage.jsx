@@ -765,7 +765,7 @@ export default function DevolucionesPage({ embedded = false }) {
               />
             </Field>
 
-            {form.metodo === 'efectivo' && idEmpleadoSesion && (
+            {Boolean(form.metodo === 'efectivo' && idEmpleadoSesion) && (
               checkingCaja ? (
                 <p className="text-sm text-muted">Verificando caja abierta…</p>
               ) : cajaError ? (

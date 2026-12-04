@@ -764,7 +764,7 @@ async function insertarDetallesPedido(connection, idPedido, payload, detalles, u
       ],
     );
 
-    if (!detalle.id_inventario || detalle.cantidad_a_descontar <= 0) continue;
+    if (!detalle.id_inventario || detalle.cantidad_a_descontar <= 0) return;
 
     await connection.execute(
       `UPDATE inventario
@@ -980,6 +980,12 @@ async function calcularTotalesEdicion(connection, payload, contenido, descuentoF
   return { costoEnvioFinal, total, anticipoRequerido, totalPagado };
 }
 
+async function ejecutarOperacionesEnParalelo(items, operation) {
+  const results = await Promise.allSettled(items.map(operation));
+  const rejected = results.find((result) => result.status === 'rejected');
+  if (rejected) throw rejected.reason;
+}
+
 async function reponerInventarioPedidoParaEdicion(connection, idPedido, userId) {
   const [movimientos] = await connection.execute(
     `SELECT m.id_inventario,
@@ -993,7 +999,7 @@ async function reponerInventarioPedidoParaEdicion(connection, idPedido, userId) 
     [idPedido],
   );
 
-  for (const movimiento of movimientos) {
+  await ejecutarOperacionesEnParalelo(movimientos, async (movimiento) => {
     const cantidad = Number(movimiento.cantidad_neta);
     await connection.execute(
       'UPDATE inventario SET stock_actual = stock_actual + ?, updated_by = ? WHERE id_inventario = ?',
@@ -1012,7 +1018,7 @@ async function reponerInventarioPedidoParaEdicion(connection, idPedido, userId) 
         userId,
       ],
     );
-  }
+  });
 }
 
 async function reemplazarDetallesPedido(connection, idPedido, payload, detalles, userId) {
@@ -1033,7 +1039,7 @@ async function reemplazarDetallesPedido(connection, idPedido, payload, detalles,
     );
   }
 
-  for (const detalle of detalles) {
+  await ejecutarOperacionesEnParalelo(detalles, async (detalle) => {
     const [existingRows] = await connection.execute(
       'SELECT id_detalle_pedido FROM detalle_pedido WHERE id_pedido = ? AND id_producto = ? LIMIT 1',
       [idPedido, detalle.id_producto],
@@ -1058,7 +1064,7 @@ async function reemplazarDetallesPedido(connection, idPedido, payload, detalles,
       idDetallePedido = result.insertId;
     }
 
-    if (!detalle.id_inventario || detalle.cantidad_a_descontar <= 0) continue;
+    if (!detalle.id_inventario || detalle.cantidad_a_descontar <= 0) return;
     await connection.execute(
       'UPDATE inventario SET stock_actual = stock_actual - ?, updated_by = ? WHERE id_inventario = ?',
       [detalle.cantidad_a_descontar, idEmpleadoRegistro, detalle.id_inventario],
@@ -1076,7 +1082,7 @@ async function reemplazarDetallesPedido(connection, idPedido, payload, detalles,
         idEmpleadoRegistro,
       ],
     );
-  }
+  });
 }
 
 async function reemplazarServiciosPedido(connection, idPedido, servicios, userId, idEmpleado) {
