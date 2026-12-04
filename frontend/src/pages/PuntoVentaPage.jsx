@@ -38,6 +38,115 @@ import { canApplyDiscount } from '../lib/roles.js';
 
 const FAST_CASH_BILLS = [50, 100, 200, 500, 1000];
 
+function matchesInventorySearch(item, term) {
+  if (!term) return true;
+  const fields = [
+    item.producto_nombre,
+    item.producto_sku,
+    item.producto_color,
+    item.producto_talla,
+  ];
+  return fields.some((value) => String(value || '').toLowerCase().includes(term));
+}
+
+function filterInventoryProducts(inventario, search, categoriaSel, topProductosIds) {
+  const term = search.trim().toLowerCase();
+  const items = categoriaSel
+    ? inventario.filter((item) => String(item.id_categoria) === String(categoriaSel))
+    : [...inventario].sort((a, b) => {
+        const rankA = topProductosIds.indexOf(a.id_producto);
+        const rankB = topProductosIds.indexOf(b.id_producto);
+        return (rankA === -1 ? 9999 : rankA) - (rankB === -1 ? 9999 : rankB);
+      });
+  const filtered = term ? items.filter((item) => matchesInventorySearch(item, term)) : items;
+  return !categoriaSel && !term ? filtered.slice(0, 8) : filtered;
+}
+
+function getSaleValidationError({
+  cart,
+  cajaAbierta,
+  hayArticulosSinStock,
+  metodoPago,
+  numRecibido,
+  total,
+  referenciaPago,
+  saldoFaltante,
+}) {
+  if (cart.length === 0) return 'El ticket est\u00e1 vac\u00edo.';
+  if (!cajaAbierta) return 'No hay una caja abierta para registrar esta venta.';
+  if (hayArticulosSinStock) {
+    return 'Hay prendas en el ticket que no cuentan con stock suficiente en esta sucursal.';
+  }
+  if (metodoPago === 'efectivo' && numRecibido < total) {
+    return `El monto recibido es insuficiente. Faltan ${formatMoney(saldoFaltante)}.`;
+  }
+  if (metodoPago === 'transferencia' && !referenciaPago.trim()) {
+    return 'La referencia es obligatoria para pagos por transferencia.';
+  }
+  return '';
+}
+
+function buildDirectSalePayload({
+  cart,
+  idEmpleado,
+  idSucursal,
+  puedeAplicarDescuento,
+  aplicarDescuentoManual,
+  esMayoreo,
+  descuentoCalculado,
+  descuentoManualMotivo,
+  descuentoAutorizaId,
+  metodoPago,
+  referenciaPago,
+  total,
+}) {
+  const descuentoManual = puedeAplicarDescuento && aplicarDescuentoManual;
+  return {
+    es_venta_directa: true,
+    id_cliente: null,
+    id_empleado: idEmpleado,
+    id_sucursal: idSucursal,
+    origen: 'presencial',
+    condicion_pago: 'contado',
+    forma_entrega: 'en_local',
+    costo_envio: 0,
+    descuento_tipo: descuentoManual ? 'manual' : esMayoreo ? 'mayoreo' : 'ninguno',
+    descuento_monto: descuentoCalculado,
+    descuento_motivo: descuentoManual ? descuentoManualMotivo.trim() : null,
+    id_descuento_autoriza: descuentoManual
+      ? Number(descuentoAutorizaId || idEmpleado)
+      : null,
+    productos: cart.map((item) => ({
+      id_producto: item.id_producto,
+      cantidad: item.cantidad,
+    })),
+    pago_inicial: {
+      monto: total,
+      metodo_pago: metodoPago,
+      referencia: referenciaPago.trim() || null,
+      id_empleado: idEmpleado,
+    },
+  };
+}
+
+function buildSaleTicket(pedido, cart, values) {
+  return {
+    ...pedido,
+    articulos: [...cart],
+    subtotal: values.subtotal,
+    descuento: values.descuentoCalculado,
+    total: values.total,
+    metodoPago: values.metodoPago,
+    montoRecibido: values.metodoPago === 'efectivo' ? values.numRecibido : values.total,
+    cambio: values.cambio,
+    clienteNombre: 'P\u00fablico en general',
+    cajeroNombre: `${values.session?.nombre || ''} ${values.session?.apellido_paterno || ''}`.trim()
+      || 'Cajero en turno',
+    sucursalNombre: values.session?.sucursal || 'Sucursal Centro',
+    fecha: new Date(),
+  };
+}
+
 export default function PuntoVentaPage() {
   const navigate = useNavigate();
 
@@ -249,55 +358,10 @@ export default function PuntoVentaPage() {
     }
   }
 
-  const productosFiltrados = useMemo(() => {
-    const term = search.trim().toLowerCase();
-
-    if (!categoriaSel) {
-      let items = [...inventario];
-
-      items.sort((a, b) => {
-        const idxA = topProductosIds.indexOf(a.id_producto);
-        const idxB = topProductosIds.indexOf(b.id_producto);
-        const rankA = idxA !== -1 ? idxA : 9999;
-        const rankB = idxB !== -1 ? idxB : 9999;
-        return rankA - rankB;
-      });
-
-      if (term) {
-        return items.filter((item) => {
-          const nombre = String(item.producto_nombre || '').toLowerCase();
-          const sku = String(item.producto_sku || '').toLowerCase();
-          const color = String(item.producto_color || '').toLowerCase();
-          const talla = String(item.producto_talla || '').toLowerCase();
-          return (
-            nombre.includes(term) ||
-            sku.includes(term) ||
-            color.includes(term) ||
-            talla.includes(term)
-          );
-        });
-      }
-
-      return items.slice(0, 8);
-    }
-
-    return inventario.filter((item) => {
-      if (String(item.id_categoria) !== String(categoriaSel)) {
-        return false;
-      }
-      if (!term) return true;
-      const nombre = String(item.producto_nombre || '').toLowerCase();
-      const sku = String(item.producto_sku || '').toLowerCase();
-      const color = String(item.producto_color || '').toLowerCase();
-      const talla = String(item.producto_talla || '').toLowerCase();
-      return (
-        nombre.includes(term) ||
-        sku.includes(term) ||
-        color.includes(term) ||
-        talla.includes(term)
-      );
-    });
-  }, [inventario, search, categoriaSel, topProductosIds]);
+  const productosFiltrados = useMemo(
+    () => filterInventoryProducts(inventario, search, categoriaSel, topProductosIds),
+    [inventario, search, categoriaSel, topProductosIds],
+  );
 
   function addToCart(producto) {
     const stockActual = Number(producto.stock_actual || 0);
@@ -412,92 +476,50 @@ export default function PuntoVentaPage() {
     e.preventDefault();
     setSaleError('');
 
-    if (cart.length === 0) {
-      setSaleError('El ticket está vacío.');
-      return;
-    }
-
-    if (!cajaAbierta) {
-      setSaleError('No hay una caja abierta para registrar esta venta.');
-      return;
-    }
-
-    if (hayArticulosSinStock) {
-      setSaleError('Hay prendas en el ticket que no cuentan con stock suficiente en esta sucursal.');
-      return;
-    }
-
-    if (metodoPago === 'efectivo' && numRecibido < total) {
-      setSaleError(`El monto recibido es insuficiente. Faltan ${formatMoney(saldoFaltante)}.`);
-      return;
-    }
-
-    if (metodoPago === 'transferencia' && !referenciaPago.trim()) {
-      setSaleError('La referencia es obligatoria para pagos por transferencia.');
+    const validationError = getSaleValidationError({
+      cart,
+      cajaAbierta,
+      hayArticulosSinStock,
+      metodoPago,
+      numRecibido,
+      total,
+      referenciaPago,
+      saldoFaltante,
+    });
+    if (validationError) {
+      setSaleError(validationError);
       return;
     }
 
     setProcessingSale(true);
-
     try {
-      const payload = {
-        es_venta_directa: true,
-        id_cliente: null,
-        id_empleado: idEmpleado,
-        id_sucursal: idSucursal,
-        origen: 'presencial',
-        condicion_pago: 'contado',
-        forma_entrega: 'en_local',
-        costo_envio: 0,
-        descuento_tipo: puedeAplicarDescuento && aplicarDescuentoManual
-          ? 'manual'
-          : esMayoreo
-            ? 'mayoreo'
-            : 'ninguno',
-        descuento_monto: descuentoCalculado,
-        descuento_motivo:
-          puedeAplicarDescuento && aplicarDescuentoManual
-            ? descuentoManualMotivo.trim()
-            : null,
-        id_descuento_autoriza:
-          puedeAplicarDescuento && aplicarDescuentoManual
-            ? Number(descuentoAutorizaId || idEmpleado)
-            : null,
-        productos: cart.map((item) => ({
-          id_producto: item.id_producto,
-          cantidad: item.cantidad,
-        })),
-        pago_inicial: {
-          monto: total,
-          metodo_pago: metodoPago,
-          referencia: referenciaPago.trim() || null,
-          id_empleado: idEmpleado,
-        },
-      };
-
+      const payload = buildDirectSalePayload({
+        cart,
+        idEmpleado,
+        idSucursal,
+        puedeAplicarDescuento,
+        aplicarDescuentoManual,
+        esMayoreo,
+        descuentoCalculado,
+        descuentoManualMotivo,
+        descuentoAutorizaId,
+        metodoPago,
+        referenciaPago,
+        total,
+      });
       const res = await pedidosApi.create(payload);
-      const pedidoCreado = res.data;
-
-      const ticketInfo = {
-        ...pedidoCreado,
-        articulos: [...cart],
+      setTicketVenta(buildSaleTicket(res.data, cart, {
         subtotal,
-        descuento: descuentoCalculado,
+        descuentoCalculado,
         total,
         metodoPago,
-        montoRecibido: metodoPago === 'efectivo' ? numRecibido : total,
+        numRecibido,
         cambio,
-        clienteNombre: 'Público en general',
-        cajeroNombre: `${session?.nombre || ''} ${session?.apellido_paterno || ''}`.trim() || 'Cajero en turno',
-        sucursalNombre: session?.sucursal || 'Sucursal Centro',
-        fecha: new Date(),
-      };
-
-      setTicketVenta(ticketInfo);
+        session,
+      }));
       setModalCobro(false);
       clearCart();
       setModalTicket(true);
-
       loadInventario();
       loadHistorialVentas();
     } catch (err) {
