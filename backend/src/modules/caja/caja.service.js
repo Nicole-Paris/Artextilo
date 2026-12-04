@@ -348,10 +348,10 @@ export async function openCorte(payload, userId = null) {
     if (openSucursalCortes.length > 0) {
       const abierta = openSucursalCortes[0];
       if (Number(abierta.id_empleado) === Number(id_empleado)) {
-        throw ApiError.conflict('Ya tienes una caja abierta en esta sucursal');
+        throw ApiError.conflict('La sucursal tiene un turno anterior abierto , debe realizarse el corte de ese turno para dejar la caja limpia al pr\u00f3ximo turno.');
       }
       throw ApiError.conflict(
-        `La sucursal tiene un turno anterior abierto por ${abierta.empleado_nombre}. Debe realizarse el corte de ese turno para dejar la caja limpia al próximo turno.`,
+        `La sucursal tiene un turno anterior abierto , debe realizarse el corte de ese turno para dejar la caja limpia al pr\u00f3ximo turno.`,
       );
     }
 

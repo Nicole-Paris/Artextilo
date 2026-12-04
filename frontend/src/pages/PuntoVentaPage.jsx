@@ -34,6 +34,7 @@ import { pedidosApi } from '../api/pedidos.js';
 import { reportesApi } from '../api/reportes.js';
 import { cn } from '../lib/cn.js';
 import { formatDateTime, formatMoney } from '../lib/format.js';
+import { canApplyDiscount } from '../lib/roles.js';
 
 const FAST_CASH_BILLS = [50, 100, 200, 500, 1000];
 
@@ -53,13 +54,10 @@ export default function PuntoVentaPage() {
   const idSucursal = session?.id_sucursal ? Number(session.id_sucursal) : null;
   const userRole = String(session?.rol || '').trim().toLowerCase();
   const puedeGestionarCaja = ['administrador', 'admin', 'supervisor', 'gerente'].includes(userRole);
+  const puedeAplicarDescuento = canApplyDiscount(session);
 
   const [cajaAbierta, setCajaAbierta] = useState(null);
   const [checkingCaja, setCheckingCaja] = useState(true);
-  const [modalAbrirCaja, setModalAbrirCaja] = useState(false);
-  const [fondoInicial, setFondoInicial] = useState('500');
-  const [abriendoCaja, setAbriendoCaja] = useState(false);
-  const [errorCaja, setErrorCaja] = useState('');
 
   const [inventario, setInventario] = useState([]);
   const [topProductosIds, setTopProductosIds] = useState([]);
@@ -138,7 +136,7 @@ export default function PuntoVentaPage() {
     setLoadingInventario(true);
     try {
       const [invRes, catRes, gvRes, empRes, repRes] = await Promise.all([
-        inventarioApi.list({ id_sucursal: idSucursal, limite: 250 }),
+        inventarioApi.list({ id_sucursal: idSucursal, limite: 250, solo_disponibles: true }),
         categoriasApi.list(),
         globalValuesApi.getAll().catch(() => ({ data: [] })),
         empleadosApi.list().catch(() => ({ data: [] })),
@@ -248,30 +246,6 @@ export default function PuntoVentaPage() {
       alert(err.message || 'Error al obtener el comprobante de venta');
     } finally {
       setLoadingDetalleVenta(false);
-    }
-  }
-
-  async function handleAbrirCaja(e) {
-    e.preventDefault();
-    setErrorCaja('');
-    const fondo = Number(fondoInicial);
-    if (Number.isNaN(fondo) || fondo < 0) {
-      setErrorCaja('Ingresa un fondo inicial válido (mayor o igual a cero).');
-      return;
-    }
-    setAbriendoCaja(true);
-    try {
-      await cajaApi.abrir({
-        id_empleado: idEmpleado,
-        id_sucursal: idSucursal,
-        fondo_inicial: fondo,
-      });
-      setModalAbrirCaja(false);
-      await checkCaja();
-    } catch (err) {
-      setErrorCaja(err.message || 'Error al abrir la caja');
-    } finally {
-      setAbriendoCaja(false);
     }
   }
 
@@ -395,7 +369,7 @@ export default function PuntoVentaPage() {
   const esMayoreo = totalPiezas >= reglasMayoreo.minimoPiezas;
 
   const descuentoCalculado = useMemo(() => {
-    if (aplicarDescuentoManual && Number(descuentoManualMonto) > 0) {
+    if (puedeAplicarDescuento && aplicarDescuentoManual && Number(descuentoManualMonto) > 0) {
       return Math.min(Number(descuentoManualMonto), subtotal);
     }
     if (esMayoreo) {
@@ -406,6 +380,7 @@ export default function PuntoVentaPage() {
     subtotal,
     esMayoreo,
     reglasMayoreo.porcentaje,
+    puedeAplicarDescuento,
     aplicarDescuentoManual,
     descuentoManualMonto,
   ]);
@@ -474,16 +449,20 @@ export default function PuntoVentaPage() {
         condicion_pago: 'contado',
         forma_entrega: 'en_local',
         costo_envio: 0,
-        descuento_tipo: aplicarDescuentoManual
+        descuento_tipo: puedeAplicarDescuento && aplicarDescuentoManual
           ? 'manual'
           : esMayoreo
             ? 'mayoreo'
             : 'ninguno',
         descuento_monto: descuentoCalculado,
-        descuento_motivo: aplicarDescuentoManual ? descuentoManualMotivo.trim() : null,
-        id_descuento_autoriza: aplicarDescuentoManual
-          ? Number(descuentoAutorizaId || idEmpleado)
-          : null,
+        descuento_motivo:
+          puedeAplicarDescuento && aplicarDescuentoManual
+            ? descuentoManualMotivo.trim()
+            : null,
+        id_descuento_autoriza:
+          puedeAplicarDescuento && aplicarDescuentoManual
+            ? Number(descuentoAutorizaId || idEmpleado)
+            : null,
         productos: cart.map((item) => ({
           id_producto: item.id_producto,
           cantidad: item.cantidad,
@@ -578,7 +557,7 @@ export default function PuntoVentaPage() {
                   size="sm"
                   variant="primary"
                   className="h-7 text-xs bg-danger hover:bg-danger-strong border-none text-white px-2.5"
-                  onClick={() => setModalAbrirCaja(true)}
+                  onClick={() => navigate('/caja')}
                 >
                   Abrir caja
                 </Button>
@@ -785,7 +764,7 @@ export default function PuntoVentaPage() {
                 {puedeGestionarCaja && (
                   <Button
                     size="sm"
-                    onClick={() => setModalAbrirCaja(true)}
+                    onClick={() => navigate('/caja')}
                     className="shrink-0"
                   >
                     <Wallet className="mr-1.5 h-4 w-4" />
@@ -1089,52 +1068,54 @@ export default function PuntoVentaPage() {
             </div>
 
             {/* Notificación de mayoreo */}
-            {esMayoreo && !aplicarDescuentoManual && (
+            {esMayoreo && !(puedeAplicarDescuento && aplicarDescuentoManual) && (
               <div className="mx-3 my-1 rounded-xl bg-forest/10 border border-forest/20 p-2 flex items-center gap-2 text-xs text-forest font-semibold">
                 <Percent className="h-4 w-4 shrink-0" />
                 <span>¡Mayoreo aplicado! ({reglasMayoreo.porcentaje}% de descuento por {totalPiezas} piezas)</span>
               </div>
             )}
 
-            {/* Descuento manual */}
-            <div className="border-t border-line px-4 py-2.5 bg-sand/20">
-              <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={aplicarDescuentoManual}
-                  onChange={(e) => setAplicarDescuentoManual(e.target.checked)}
-                  className="rounded border-line text-clay focus:ring-clay"
-                />
-                <span>¿Aplicar descuento personalizado?</span>
-              </label>
+            {/* Descuento manual (Solo administrador) */}
+            {puedeAplicarDescuento && (
+              <div className="border-t border-line px-4 py-2.5 bg-sand/20">
+                <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={aplicarDescuentoManual}
+                    onChange={(e) => setAplicarDescuentoManual(e.target.checked)}
+                    className="rounded border-line text-clay focus:ring-clay"
+                  />
+                  <span>¿Aplicar descuento personalizado?</span>
+                </label>
 
-              {aplicarDescuentoManual && (
-                <div className="mt-2 grid gap-2 sm:grid-cols-2 text-xs">
-                  <div>
-                    <span className="text-[10px] text-muted">Monto a descontar ($):</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max={subtotal}
-                      value={descuentoManualMonto}
-                      onChange={(e) => setDescuentoManualMonto(e.target.value)}
-                      placeholder="0.00"
-                      className={cn(inputClass(), 'h-8 text-xs mt-0.5')}
-                    />
+                {aplicarDescuentoManual && (
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 text-xs">
+                    <div>
+                      <span className="text-[10px] text-muted">Monto a descontar ($):</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={subtotal}
+                        value={descuentoManualMonto}
+                        onChange={(e) => setDescuentoManualMonto(e.target.value)}
+                        placeholder="0.00"
+                        className={cn(inputClass(), 'h-8 text-xs mt-0.5')}
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-muted">Motivo del descuento:</span>
+                      <input
+                        type="text"
+                        value={descuentoManualMotivo}
+                        onChange={(e) => setDescuentoManualMotivo(e.target.value)}
+                        placeholder="Ej. Promoción especial"
+                        className={cn(inputClass(), 'h-8 text-xs mt-0.5')}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[10px] text-muted">Motivo del descuento:</span>
-                    <input
-                      type="text"
-                      value={descuentoManualMotivo}
-                      onChange={(e) => setDescuentoManualMotivo(e.target.value)}
-                      placeholder="Ej. Promoción especial"
-                      className={cn(inputClass(), 'h-8 text-xs mt-0.5')}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Resumen de Totales y Botón de Cobro */}
             <div className="border-t border-line p-4 bg-sand/40 space-y-2">
@@ -1180,65 +1161,6 @@ export default function PuntoVentaPage() {
       </div>
     </>
   )}
-
-      {/* Modal para Abrir Caja desde Punto de Venta */}
-      <Modal
-        open={modalAbrirCaja}
-        onClose={() => !abriendoCaja && setModalAbrirCaja(false)}
-        title="Abrir turno de caja"
-        description="Ingresa el fondo inicial en efectivo para comenzar a registrar ventas."
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => setModalAbrirCaja(false)}
-              disabled={abriendoCaja}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="form-abrir-caja-pos"
-              loading={abriendoCaja}
-            >
-              Confirmar y Abrir Caja
-            </Button>
-          </>
-        }
-      >
-        <form id="form-abrir-caja-pos" onSubmit={handleAbrirCaja} className="space-y-4">
-          {errorCaja && <Alert variant="danger">{errorCaja}</Alert>}
-
-          <div className="rounded-xl bg-sand/60 p-3 text-xs space-y-1">
-            <p>
-              <strong>Cajero:</strong> {session?.nombre} {session?.apellido_paterno}
-            </p>
-            <p>
-              <strong>Sucursal:</strong> {session?.sucursal || 'Sucursal Centro'}
-            </p>
-          </div>
-
-          <Field label="Fondo inicial en caja (Efectivo)" htmlFor="pos-fondo-inicial" required>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-muted">$</span>
-              <input
-                id="pos-fondo-inicial"
-                type="number"
-                min="0"
-                step="any"
-                className={cn(inputClass(), 'pl-7 font-bold text-lg')}
-                value={fondoInicial}
-                onChange={(e) => setFondoInicial(e.target.value)}
-                placeholder="500"
-                required
-                autoFocus
-              />
-            </div>
-          </Field>
-        </form>
-      </Modal>
 
       {/* Modal de Cobro */}
       <Modal

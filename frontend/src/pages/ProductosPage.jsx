@@ -141,6 +141,7 @@ export default function ProductosPage() {
 
   const fieldErrors = {
     id_categoria: form.id_categoria ? '' : 'Selecciona una categoría.',
+    sku: form.sku.trim() ? '' : 'El codigo es obligatorio.',
     nombre: form.nombre.trim() ? '' : 'El nombre del producto es obligatorio.',
     color: form.color.trim() ? '' : 'El color es obligatorio.',
     talla: form.talla.trim() ? '' : 'La talla es obligatoria.',
@@ -150,6 +151,21 @@ export default function ProductosPage() {
     Object.entries(fieldErrors).filter(([field, message]) => touched[field] && message),
   );
   const formIsValid = Object.values(fieldErrors).every((message) => !message);
+  const originalProduct = isEditing
+    ? productos.find((product) => product.id_producto === form.id_producto)
+    : null;
+  const hasProductChanges = !isEditing || !originalProduct || [
+    [form.id_categoria, String(originalProduct.id_categoria)],
+    [form.sku.trim(), originalProduct.sku || ''],
+    [form.nombre.trim(), originalProduct.nombre],
+    [form.genero, originalProduct.genero],
+    [form.color.trim(), originalProduct.color],
+    [form.talla.trim(), originalProduct.talla],
+    [form.descripcion.trim(), originalProduct.descripcion || ''],
+    [Number(form.costo_compra) || 0, Number(originalProduct.costo_compra) || 0],
+    [Number(form.precio_unitario) || 0, Number(originalProduct.precio_unitario) || 0],
+    [form.estado, originalProduct.estado],
+  ].some(([current, original]) => current !== original);
 
   const handleBlur = (e) => {
     setTouched((prev) => ({ ...prev, [e.target.name]: true }));
@@ -159,12 +175,13 @@ export default function ProductosPage() {
     e.preventDefault();
     setTouched({
       id_categoria: true,
+      sku: true,
       nombre: true,
       color: true,
       talla: true,
       precio_unitario: true,
     });
-    if (!formIsValid) {
+    if (!formIsValid || !hasProductChanges) {
       return;
     }
 
@@ -175,7 +192,7 @@ export default function ProductosPage() {
 
       const payload = {
         id_categoria: Number(form.id_categoria),
-        sku: form.sku?.trim() || null,
+        sku: form.sku.trim(),
         nombre: form.nombre.trim(),
         genero: form.genero || 'unisex',
         color: form.color.trim(),
@@ -420,7 +437,7 @@ export default function ProductosPage() {
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
                 <input
                   type="text"
-                  placeholder="Buscar prenda o SKU..."
+                  placeholder="Buscar prenda o codigo..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="w-full rounded-xl border border-line bg-white pl-9 pr-4 py-2 text-sm text-ink outline-none focus:border-clay focus:ring-1 focus:ring-clay"
@@ -480,7 +497,7 @@ export default function ProductosPage() {
                   type="submit"
                   form="producto-form"
                   loading={saving}
-                  disabled={!formIsValid}
+                  disabled={!formIsValid || (isEditing && !hasProductChanges)}
                 >
                   {isEditing ? 'Actualizar producto' : 'Guardar producto'}
                 </Button>
@@ -512,16 +529,17 @@ export default function ProductosPage() {
                 </select>
               </Field>
 
-              <Field label="SKU (opcional)" htmlFor="producto-sku">
+              <Field label="Codigo *" htmlFor="producto-sku" error={visibleFieldErrors.sku}>
                 <input
                   id="producto-sku"
                   type="text"
                   name="sku"
                   value={form.sku}
                   onChange={handleChange}
-                  maxLength={50}
+                  onBlur={handleBlur}
+                  maxLength={30}
                   placeholder="Ej. GUA-L-AZU-01"
-                  className={inputClass()}
+                  className={inputClass(visibleFieldErrors.sku)}
                 />
               </Field>
 
@@ -547,8 +565,8 @@ export default function ProductosPage() {
                   onChange={handleChange}
                   className={inputClass()}
                 >
-                  <option value="hombre">Hombre</option>
-                  <option value="mujer">Mujer</option>
+                  <option value="dama">Dama</option>
+                  <option value="caballero">Caballero</option>
                   <option value="unisex">Unisex</option>
                 </select>
               </Field>
@@ -629,7 +647,7 @@ export default function ProductosPage() {
               <table className="min-w-full divide-y divide-line">
                 <thead className="bg-sand/50">
                   <tr>
-                    <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">SKU</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">Codigo</th>
                     <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">Prenda</th>
                     <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">Categoría</th>
                     <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-muted">Detalle (Género / Color / Talla)</th>
@@ -655,7 +673,7 @@ export default function ProductosPage() {
                     productos.map((prod) => (
                       <tr key={prod.id_producto} className="transition hover:bg-sand/20">
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-muted">
-                          {prod.sku || 'N/A'}
+                          {prod.sku || '\u2014'}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-ink">
                           {prod.nombre}

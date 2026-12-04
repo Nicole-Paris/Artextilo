@@ -507,7 +507,7 @@ export async function getPedido(id) {
   };
 }
 
-export async function createPedido(payload, userId = null) {
+export async function createPedido(payload, userId = null, userRole = null) {
   const {
     id_cliente,
     id_empleado,
@@ -612,7 +612,14 @@ export async function createPedido(payload, userId = null) {
         descuentoFinal = Math.round((subtotal * porcentaje) / 100);
       }
     } else if (descuento_tipo === 'manual') {
-      const idAutorizaFinal = id_descuento_autoriza || id_empleado;
+      const normalizedRole = String(userRole || '').trim().toLowerCase();
+      if (!['administrador', 'admin'].includes(normalizedRole)) {
+        throw ApiError.forbidden(
+          'Solo el administrador tiene permiso para aplicar descuentos manuales',
+        );
+      }
+
+      const idAutorizaFinal = userId || id_descuento_autoriza || id_empleado;
       if (!idAutorizaFinal) {
         throw ApiError.badRequest(
           'El descuento manual requiere indicar al empleado que lo autoriza',

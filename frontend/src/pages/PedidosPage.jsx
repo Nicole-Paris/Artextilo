@@ -35,7 +35,7 @@ import { sucursalesApi } from '../api/sucursales.js';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import { cn } from '../lib/cn.js';
 import { formatDateTime, formatMoney } from '../lib/format.js';
-import { isCashier, isSupervisorOrAdmin } from '../lib/roles.js';
+import { canApplyDiscount, isCashier, isSupervisorOrAdmin } from '../lib/roles.js';
 
 const MAYOREO_MINIMO = 12;
 const MAYOREO_PORCENTAJE = 10;
@@ -312,6 +312,7 @@ export default function PedidosPage() {
   }, []);
 
   const canDevoluciones = isSupervisorOrAdmin(empleadoActual);
+  const puedeAplicarDescuento = canApplyDiscount(empleadoActual);
   const rawTab = searchParams.get('tab') === 'devoluciones' ? 'devoluciones' : 'pedidos';
   const activeTab = canDevoluciones && rawTab === 'devoluciones' ? 'devoluciones' : 'pedidos';
 
@@ -608,7 +609,7 @@ export default function PedidosPage() {
 
     async function loadInventario() {
       try {
-        const response = await inventarioApi.list({ id_sucursal: createForm.id_sucursal });
+        const response = await inventarioApi.list({ id_sucursal: createForm.id_sucursal, solo_disponibles: true });
         if (active) setInventario(response.data || []);
       } catch (requestError) {
         console.error('Error al cargar inventario:', requestError);
@@ -731,7 +732,7 @@ export default function PedidosPage() {
     let descuento = 0;
     let descuentoTipo = 'ninguno';
 
-    if (aplicarDescuentoManual) {
+    if (puedeAplicarDescuento && aplicarDescuentoManual) {
       descuentoTipo = 'manual';
       descuento = Math.min(Number(createForm.descuento_monto || 0), subtotal);
     } else if (esMayoreo) {
@@ -1184,7 +1185,7 @@ export default function PedidosPage() {
       return;
     }
 
-    if (aplicarDescuentoManual) {
+    if (puedeAplicarDescuento && aplicarDescuentoManual) {
       const montoDesc = Number(createForm.descuento_monto || 0);
       if (montoDesc <= 0) {
         setCreateError('Ingresa un monto de descuento válido mayor a cero.');
@@ -2472,57 +2473,59 @@ export default function PedidosPage() {
                   </div>
                 </div>
 
-                {/* Apartado ¿Aplicar descuento? */}
-                <div className="rounded-xl border border-border p-4 space-y-4 bg-surface shadow-xs">
-                  <label className="flex items-center gap-3 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      id="pedido-aplicar-descuento-toggle"
-                      className="h-4 w-4 rounded border-border text-charcoal focus:ring-charcoal"
-                      checked={aplicarDescuentoManual}
-                      onChange={(e) => handleToggleDescuentoManual(e.target.checked)}
-                    />
-                    <div>
-                      <span className="font-medium text-ink">¿Aplicar descuento?</span>
-                      <p className="text-xs text-muted">
-                        Activa esta casilla para ingresar un monto de descuento especial autorizado.
-                      </p>
-                    </div>
-                  </label>
+                {/* Apartado ¿Aplicar descuento? (Solo administrador) */}
+                {puedeAplicarDescuento && (
+                  <div className="rounded-xl border border-border p-4 space-y-4 bg-surface shadow-xs">
+                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        id="pedido-aplicar-descuento-toggle"
+                        className="h-4 w-4 rounded border-border text-charcoal focus:ring-charcoal"
+                        checked={aplicarDescuentoManual}
+                        onChange={(e) => handleToggleDescuentoManual(e.target.checked)}
+                      />
+                      <div>
+                        <span className="font-medium text-ink">¿Aplicar descuento?</span>
+                        <p className="text-xs text-muted">
+                          Activa esta casilla para ingresar un monto de descuento especial autorizado.
+                        </p>
+                      </div>
+                    </label>
 
-                  {aplicarDescuentoManual && (
-                    <div className="pt-3 border-t border-border grid gap-4 sm:grid-cols-2">
-                      <Field label="Monto a descontar ($)" htmlFor="pedido-descuento-monto">
-                        <input
-                          id="pedido-descuento-monto"
-                          type="number"
-                          min="0"
-                          step="1"
-                          className={inputClass()}
-                          placeholder="0.00"
-                          value={createForm.descuento_monto}
-                          onChange={(event) =>
-                            handleFormChange('descuento_monto', event.target.value)
-                          }
-                        />
-                      </Field>
+                    {aplicarDescuentoManual && (
+                      <div className="pt-3 border-t border-border grid gap-4 sm:grid-cols-2">
+                        <Field label="Monto a descontar ($)" htmlFor="pedido-descuento-monto">
+                          <input
+                            id="pedido-descuento-monto"
+                            type="number"
+                            min="0"
+                            step="1"
+                            className={inputClass()}
+                            placeholder="0.00"
+                            value={createForm.descuento_monto}
+                            onChange={(event) =>
+                              handleFormChange('descuento_monto', event.target.value)
+                            }
+                          />
+                        </Field>
 
-                      <Field label="Motivo del descuento" htmlFor="pedido-descuento-motivo">
-                        <input
-                          id="pedido-descuento-motivo"
-                          type="text"
-                          maxLength={150}
-                          className={inputClass()}
-                          value={createForm.descuento_motivo}
-                          onChange={(event) =>
-                            handleFormChange('descuento_motivo', event.target.value)
-                          }
-                          placeholder="Ej. Descuento cliente frecuente, promoción especial, etc."
-                        />
-                      </Field>
-                    </div>
-                  )}
-                </div>
+                        <Field label="Motivo del descuento" htmlFor="pedido-descuento-motivo">
+                          <input
+                            id="pedido-descuento-motivo"
+                            type="text"
+                            maxLength={150}
+                            className={inputClass()}
+                            value={createForm.descuento_motivo}
+                            onChange={(event) =>
+                              handleFormChange('descuento_motivo', event.target.value)
+                            }
+                            placeholder="Ej. Descuento cliente frecuente, promoción especial, etc."
+                          />
+                        </Field>
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
 
               <section className="space-y-4">

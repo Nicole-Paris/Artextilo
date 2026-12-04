@@ -6,12 +6,10 @@ export const productoPayloadSchema = z.object({
     .int('La categoría debe ser un ID válido')
     .positive('La categoría debe ser un ID válido'),
   sku: z
-    .string()
+    .string({ error: 'El codigo es obligatorio' })
     .trim()
-    .max(30, 'El SKU no puede exceder 30 caracteres')
-    .optional()
-    .nullable()
-    .transform((value) => (value ? value : null)),
+    .min(1, 'El codigo es obligatorio')
+    .max(30, 'El codigo no puede exceder 30 caracteres'),
   nombre: z
     .string({ error: 'El nombre es obligatorio' })
     .trim()
@@ -56,3 +54,14 @@ export const productoIdSchema = z.coerce
   .number({ error: 'El ID debe ser numérico' })
   .int('El ID debe ser entero')
   .positive('El ID debe ser mayor a cero');
+
+
+export const productoUpdatePayloadSchema = productoPayloadSchema.extend({
+  sku: z
+    .string()
+    .trim()
+    .max(30, 'El codigo no puede exceder 30 caracteres')
+    .optional()
+    .nullable()
+    .transform((value) => (value ? value : null)),
+});

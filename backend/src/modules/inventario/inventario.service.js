@@ -56,6 +56,7 @@ export async function listInventario({
   id_producto = null,
   id_categoria = null,
   bajo_stock = false,
+  solo_disponibles = false,
 } = {}) {
   if (id_sucursal) {
     // Sincronizar automáticamente para que todos los productos activos existan en el inventario de esta sucursal
@@ -63,6 +64,7 @@ export async function listInventario({
       `INSERT INTO inventario (id_producto, id_sucursal, stock_actual, stock_minimo)
        SELECT p.id_producto, ?, 0, 5
        FROM producto p
+       INNER JOIN categoria_producto c ON c.id_categoria = p.id_categoria AND c.estado = 'activo' AND c.deleted_at IS NULL
        WHERE p.deleted_at IS NULL AND p.estado = 'activo'
          AND NOT EXISTS (
            SELECT 1 FROM inventario i
@@ -79,6 +81,10 @@ export async function listInventario({
     WHERE i.deleted_at IS NULL
       AND p.deleted_at IS NULL
       AND s.deleted_at IS NULL`;
+
+  if (solo_disponibles === true || solo_disponibles === 'true') {
+    sql += " AND p.estado = 'activo' AND c.estado = 'activo'";
+  }
 
   if (id_sucursal) {
     sql += ' AND i.id_sucursal = ?';

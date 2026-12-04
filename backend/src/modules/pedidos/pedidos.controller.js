@@ -47,7 +47,7 @@ export async function show(req, res) {
 
 export async function store(req, res) {
   const payload = pedidoCreatePayloadSchema.parse(req.body);
-  const data = await createPedido(payload, req.user?.id_empleado);
+  const data = await createPedido(payload, req.user?.id_empleado, req.user?.rol);
   res.status(201).json({
     data,
     message: 'Pedido creado correctamente',

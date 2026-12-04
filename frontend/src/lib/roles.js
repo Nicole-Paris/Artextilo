@@ -32,6 +32,10 @@ export function canManageDevoluciones(empleado) {
   return isSupervisorOrAdmin(empleado);
 }
 
+export function canApplyDiscount(empleado) {
+  return isAdmin(empleado);
+}
+
 export function isCashier(empleado) {
   return ['cajera', 'cajero', 'empleado', 'supervisor', 'administrador', 'admin'].includes(
     normalizeRole(empleado?.rol),
