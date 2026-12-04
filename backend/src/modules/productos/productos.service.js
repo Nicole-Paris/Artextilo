@@ -21,11 +21,48 @@ async function ensureCategoriaValida(idCategoria) {
   }
 }
 
-async function ensureSkuUnico(sku, excludeId = null) {
-  if (!sku) return;
+async function ensureCodigoUnico(sku, excludeId = null) {
+  const codigoParams = [sku];
+  let codigoSql = `
+    SELECT id_producto
+    FROM producto
+    WHERE deleted_at IS NULL
+      AND sku <=> ?`;
 
-  const params = [sku];
-  let sql = 'SELECT id_producto FROM producto WHERE deleted_at IS NULL AND sku = ?';
+  if (excludeId !== null) {
+    codigoSql += ' AND id_producto <> ?';
+    codigoParams.push(excludeId);
+  }
+
+  const [productosConMismoCodigo] = await pool.execute(codigoSql, codigoParams);
+  if (productosConMismoCodigo.length > 0) {
+    throw ApiError.conflict('Ya existe un producto con ese codigo');
+  }
+}
+
+async function ensureProductoSinDatosDuplicados(producto, excludeId = null) {
+  const params = [
+    producto.id_categoria,
+    producto.nombre,
+    producto.genero,
+    producto.color,
+    producto.talla,
+    producto.precio_unitario,
+    producto.estado,
+    producto.descripcion || null,
+  ];
+  let sql = `
+    SELECT id_producto
+    FROM producto
+    WHERE deleted_at IS NULL
+      AND id_categoria = ?
+      AND nombre = ?
+      AND genero = ?
+      AND color = ?
+      AND talla = ?
+      AND precio_unitario = ?
+      AND estado = ?
+      AND descripcion <=> ?`;
 
   if (excludeId !== null) {
     sql += ' AND id_producto <> ?';
@@ -33,10 +70,9 @@ async function ensureSkuUnico(sku, excludeId = null) {
   }
 
   sql += ' LIMIT 1';
-  const [existing] = await pool.execute(sql, params);
-
-  if (existing.length > 0) {
-    throw ApiError.conflict('Ya existe un producto con ese SKU');
+  const [productosConMismosDatos] = await pool.execute(sql, params);
+  if (productosConMismosDatos.length > 0) {
+    throw ApiError.conflict('Ya existe un producto con esos mismos datos');
   }
 }
 
@@ -107,7 +143,10 @@ export async function createProducto(data, userId = null) {
   } = data;
 
   await ensureCategoriaValida(id_categoria);
-  await ensureSkuUnico(sku);
+  await ensureCodigoUnico(sku);
+  await ensureProductoSinDatosDuplicados({
+    id_categoria, nombre, genero, color, talla, precio_unitario, estado, descripcion,
+  });
 
   const [result] = await pool.execute(
     `INSERT INTO producto (
@@ -163,7 +202,10 @@ export async function updateProducto(id, data, userId = null) {
     await ensureCategoriaValida(id_categoria);
   }
 
-  await ensureSkuUnico(sku, id);
+  await ensureCodigoUnico(sku, id);
+  await ensureProductoSinDatosDuplicados({
+    id_categoria, nombre, genero, color, talla, precio_unitario, estado, descripcion,
+  }, id);
 
   await pool.execute(
     `UPDATE producto
