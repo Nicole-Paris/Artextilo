@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+const PASSWORD_POLICY_MSG =
+  'La contraseña debe tener como mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 símbolo';
+
+const strongPasswordSchema = z
+  .string({ error: 'La nueva contraseña es obligatoria' })
+  .min(8, PASSWORD_POLICY_MSG)
+  .max(100, 'La contraseña no puede exceder 100 caracteres')
+  .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).+$/, PASSWORD_POLICY_MSG);
+
 export const loginPayloadSchema = z.object({
   correo: z
     .string({ error: 'El correo es obligatorio' })
@@ -65,10 +74,7 @@ export const restablecerPasswordSchema = z
       .trim()
       .regex(/^\d{6}$/, 'El código debe tener exactamente 6 dígitos numéricos'),
 
-    nueva_contrasena: z
-      .string({ error: 'La nueva contraseña es obligatoria' })
-      .min(6, 'La contraseña debe tener al menos 6 caracteres')
-      .max(100, 'La contraseña no puede exceder 100 caracteres'),
+    nueva_contrasena: strongPasswordSchema,
 
     confirmar_contrasena: z
       .string({ error: 'La confirmación de la contraseña es obligatoria' })

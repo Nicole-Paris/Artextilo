@@ -40,9 +40,9 @@ export function isCashier(empleado) {
 
 export function formatRole(role) {
   const norm = normalizeRole(role);
-  if (norm === 'administrador') return 'Administrador';
-  if (norm === 'supervisor') return 'Supervisor';
+  if (norm === 'administrador' || norm === 'admin') return 'Administrador';
+  if (norm === 'supervisor' || norm === 'gerente') return 'Supervisor';
   if (norm === 'cajera') return 'Cajera';
-  if (norm === 'empleado' || norm === 'cajero') return 'Cajero / Empleado';
-  return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Empleado';
+  if (norm === 'empleado' || norm === 'cajero') return 'Cajero';
+  return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Cajero';
 }

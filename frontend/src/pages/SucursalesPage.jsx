@@ -24,12 +24,14 @@ import Field, { inputClass } from '../components/Field.jsx';
 import IconButton from '../components/IconButton.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import PasswordRequirements from '../components/PasswordRequirements.jsx';
 import { sucursalesApi } from '../api/sucursales.js';
 import { empleadosApi } from '../api/empleados.js';
 import { rolesApi } from '../api/roles.js';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import { cn } from '../lib/cn.js';
 import { formatDate } from '../lib/format.js';
+import { isValidPassword, PASSWORD_POLICY_MESSAGE } from '../lib/password.js';
 import { formatRole } from '../lib/roles.js';
 
 const EMPTY_FORM = {
@@ -200,16 +202,8 @@ export default function SucursalesPage() {
 
     const pass = empleadoForm.contrasena;
     if (!editingEmpleado || pass) {
-      if (
-        !pass ||
-        pass.length < 8 ||
-        !/[A-Z]/.test(pass) ||
-        !/[a-z]/.test(pass) ||
-        !/\d/.test(pass) ||
-        !/[^A-Za-z\d]/.test(pass)
-      ) {
-        errors.contrasena =
-          'Debe tener al menos 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial';
+      if (!isValidPassword(pass)) {
+        errors.contrasena = PASSWORD_POLICY_MESSAGE;
       }
     }
 
@@ -1039,6 +1033,10 @@ export default function SucursalesPage() {
               </button>
             </div>
           </Field>
+
+          {(!editingEmpleado || empleadoForm.contrasena) && (
+            <PasswordRequirements password={empleadoForm.contrasena} />
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Horario de entrada" htmlFor="emp-entrada">

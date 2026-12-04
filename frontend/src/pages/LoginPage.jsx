@@ -1,24 +1,39 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { authApi } from '../api/auth.js';
 import { globalValuesApi } from '../api/global-values.js';
 import Alert from '../components/Alert.jsx';
-import RecuperarPasswordModal from '../components/RecuperarPasswordModal.jsx';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [logoUrl, setLogoUrl] = useState(
     () => localStorage.getItem('artextilo_logo') || '/logo-artextilo.jpeg',
   );
-  const [correo, setCorreo] = useState('');
+  const [correo, setCorreo] = useState(() => location.state?.email || '');
   const [contrasena, setContrasena] = useState('');
   const [mostrarContrasena, setMostrarContrasena] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
-  const [exitoMensaje, setExitoMensaje] = useState('');
-  const [modalRecuperarOpen, setModalRecuperarOpen] = useState(false);
+  const [exitoMensaje, setExitoMensaje] = useState(() =>
+    location.state?.passwordChanged
+      ? '¡Contraseña restablecida con éxito! Ingresa tu nueva contraseña para acceder.'
+      : '',
+  );
+
+  useEffect(() => {
+    if (location.state?.email) {
+      setCorreo(location.state.email);
+    }
+    if (location.state?.passwordChanged) {
+      setContrasena('');
+      setExitoMensaje(
+        '¡Contraseña restablecida con éxito! Ingresa tu nueva contraseña para acceder.',
+      );
+    }
+  }, [location.state]);
 
   useEffect(() => {
     globalValuesApi
@@ -192,18 +207,13 @@ export default function LoginPage() {
 
               {/* ENLACE DE RECUPERACIÓN */}
               <div className="pt-1 text-right">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError('');
-                    setExitoMensaje('');
-                    setModalRecuperarOpen(true);
-                  }}
-                  disabled={cargando}
+                <Link
+                  to="/recuperar-contrasena"
+                  state={{ email: correo.trim() }}
                   className="text-xs font-semibold text-[#AF9241] transition hover:text-[#8A7232] hover:underline"
                 >
                   ¿Olvidaste tu contraseña?
-                </button>
+                </Link>
               </div>
             </div>
 
@@ -231,20 +241,6 @@ export default function LoginPage() {
           </div>
         </div>
       </section>
-
-      {/* MODAL DE RECUPERACIÓN DE CONTRASEÑA */}
-      <RecuperarPasswordModal
-        open={modalRecuperarOpen}
-        onClose={() => setModalRecuperarOpen(false)}
-        initialEmail={correo}
-        onPasswordChanged={(correoActualizado) => {
-          setCorreo(correoActualizado);
-          setContrasena('');
-          setExitoMensaje(
-            '¡Contraseña restablecida con éxito! Ingresa tu nueva contraseña para acceder.',
-          );
-        }}
-      />
     </main>
   );
 }

@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   Boxes,
   CircleDollarSign,
-  Receipt,
   RefreshCw,
   TrendingUp,
   Wallet,
@@ -204,13 +203,6 @@ export default function Dashboard() {
             <p className="mt-1 text-sm text-muted">
             </p>
           </div>
-          <Link
-            to="/pedidos"
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-clay px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay"
-          >
-            <Receipt className="h-4 w-4" aria-hidden="true" />
-            Ver pedidos
-          </Link>
         </div>
 
         <div className="mt-4 grid gap-5 lg:grid-cols-2">

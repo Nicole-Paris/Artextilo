@@ -6,6 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
+const RecuperarPasswordPage = lazy(() => import('./pages/RecuperarPasswordPage.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const CajaPage = lazy(() => import('./pages/CajaPage.jsx'));
 const ClientesPage = lazy(() => import('./pages/ClientesPage.jsx'));
@@ -45,6 +46,7 @@ export default function App() {
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/recuperar-contrasena" element={<RecuperarPasswordPage />} />
 
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>

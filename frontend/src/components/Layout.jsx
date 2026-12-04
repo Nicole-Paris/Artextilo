@@ -38,7 +38,9 @@ import Alert from './Alert.jsx';
 import { cn } from '../lib/cn.js';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
 import Modal from './Modal.jsx';
-import { normalizeRole } from '../lib/roles.js';
+import PasswordRequirements from './PasswordRequirements.jsx';
+import { isValidPassword, PASSWORD_POLICY_MESSAGE } from '../lib/password.js';
+import { formatRole, normalizeRole } from '../lib/roles.js';
 
 const navigation = [
   { to: '/', label: 'Inicio', icon: LayoutDashboard, end: true, roles: ['administrador', 'admin'] },
@@ -296,8 +298,8 @@ export default function Layout() {
         setProfileError('Ingresa tu contraseña actual para autorizar el cambio de contraseña');
         return;
       }
-      if (profileForm.nueva_contrasena.length < 6) {
-        setProfileError('La nueva contraseña debe tener al menos 6 caracteres');
+      if (!isValidPassword(profileForm.nueva_contrasena)) {
+        setProfileError(PASSWORD_POLICY_MESSAGE);
         return;
       }
       if (profileForm.nueva_contrasena !== profileForm.confirmar_contrasena) {
@@ -396,7 +398,7 @@ export default function Layout() {
     ['Nombre completo', nombrePerfil],
     ['Correo', empleado?.correo],
     ['Teléfono', empleado?.telefono],
-    ['Rol', empleado?.rol],
+    ['Rol', formatRole(empleado?.rol)],
     ['Horario de entrada', empleado?.horario_entrada],
     ['Horario de salida', empleado?.horario_salida],
   ].filter(([, value]) => value != null && String(value).trim() !== '');
@@ -499,7 +501,7 @@ export default function Layout() {
               </p>
 
               <p className="text-xs text-muted">
-                {empleado?.rol || 'Empleado'}
+                {formatRole(empleado?.rol)}
               </p>
             </div>
 
@@ -534,7 +536,7 @@ export default function Layout() {
                       </p>
                     )}
                     <p className="mt-1 text-xs text-muted">
-                      {empleado?.rol || 'Empleado'}
+                      {formatRole(empleado?.rol)}
                     </p>
                   </div>
 
@@ -706,7 +708,7 @@ export default function Layout() {
                         nueva_contrasena: e.target.value,
                       })
                     }
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 8 caracteres"
                     className={cn(inputClass(), 'pr-10')}
                   />
                   <button
@@ -718,6 +720,8 @@ export default function Layout() {
                   </button>
                 </div>
               </Field>
+
+              <PasswordRequirements password={profileForm.nueva_contrasena} />
 
               <Field label="Confirmar nueva contraseña">
                 <input
