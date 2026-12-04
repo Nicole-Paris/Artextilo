@@ -58,10 +58,9 @@ export async function listInventario({
   bajo_stock = false,
   solo_disponibles = false,
 } = {}) {
-  const soloDisponibles =
-    solo_disponibles === true ||
-    solo_disponibles === 1 ||
-    ['true', '1'].includes(String(solo_disponibles).trim().toLowerCase());
+  const soloDisponibles = ['true', '1'].includes(
+    String(solo_disponibles).trim().toLowerCase(),
+  );
 
   if (id_sucursal) {
     // Sincronizar automáticamente para que todos los productos activos existan en el inventario de esta sucursal
