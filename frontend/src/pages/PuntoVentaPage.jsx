@@ -101,6 +101,13 @@ function buildDirectSalePayload({
   total,
 }) {
   const descuentoManual = puedeAplicarDescuento && aplicarDescuentoManual;
+  let tipoDescuento = 'ninguno';
+  if (descuentoManual) {
+    tipoDescuento = 'manual';
+  } else if (esMayoreo) {
+    tipoDescuento = 'mayoreo';
+  }
+
   return {
     es_venta_directa: true,
     id_cliente: null,
@@ -110,7 +117,7 @@ function buildDirectSalePayload({
     condicion_pago: 'contado',
     forma_entrega: 'en_local',
     costo_envio: 0,
-    descuento_tipo: descuentoManual ? 'manual' : esMayoreo ? 'mayoreo' : 'ninguno',
+    descuento_tipo: tipoDescuento,
     descuento_monto: descuentoCalculado,
     descuento_motivo: descuentoManual ? descuentoManualMotivo.trim() : null,
     id_descuento_autoriza: descuentoManual
