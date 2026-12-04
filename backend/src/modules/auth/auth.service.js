@@ -337,8 +337,16 @@ export async function actualizarPerfil({ id_empleado, correo, contrasena_actual,
       throw ApiError.badRequest('La contraseña actual es incorrecta');
     }
 
-    if (nueva_contrasena.length < 6) {
-      throw ApiError.badRequest('La nueva contraseña debe tener al menos 6 caracteres');
+    if (
+      nueva_contrasena.length < 8 ||
+      !/[A-Z]/.test(nueva_contrasena) ||
+      !/[a-z]/.test(nueva_contrasena) ||
+      !/\d/.test(nueva_contrasena) ||
+      !/[^A-Za-z\d]/.test(nueva_contrasena)
+    ) {
+      throw ApiError.badRequest(
+        'La nueva contraseña debe tener como mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 símbolo',
+      );
     }
 
     nuevoPasswordHash = await bcrypt.hash(nueva_contrasena, 10);
