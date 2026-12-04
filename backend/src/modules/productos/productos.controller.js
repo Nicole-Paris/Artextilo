@@ -1,6 +1,7 @@
 import {
   productoIdSchema,
   productoPayloadSchema,
+  productoUpdatePayloadSchema,
 } from './productos.schema.js';
 import {
   archiveProducto,
@@ -44,7 +45,7 @@ export async function store(req, res) {
 
 export async function update(req, res) {
   const id = productoIdSchema.parse(req.params.id);
-  const payload = productoPayloadSchema.parse(req.body);
+  const payload = productoUpdatePayloadSchema.parse(req.body);
   const producto = await updateProducto(id, payload, req.user?.id_empleado);
   res.json({
     success: true,
