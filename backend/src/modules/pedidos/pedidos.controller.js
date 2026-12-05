@@ -15,6 +15,27 @@ import {
   getPedidoStats,
   listPedidos,
 } from './pedidos.service.js';
+import { ApiError } from '../../lib/ApiError.js';
+
+function esAdministrador(req) {
+  return ['administrador', 'admin'].includes(String(req.user?.rol || '').trim().toLowerCase());
+}
+
+function sucursalConsulta(req, requestedBranch) {
+  if (esAdministrador(req)) return requestedBranch || null;
+  const idSucursal = Number(req.user?.id_sucursal);
+  if (!Number.isInteger(idSucursal) || idSucursal <= 0) {
+    throw ApiError.forbidden('La sesión no tiene una sucursal asignada.');
+  }
+  return idSucursal;
+}
+
+function assertSucursalPedido(req, pedido) {
+  const idSucursal = sucursalConsulta(req, null);
+  if (idSucursal !== null && Number(pedido.id_sucursal) !== idSucursal) {
+    throw ApiError.notFound('Pedido no encontrado');
+  }
+}
 
 export async function index(req, res) {
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
@@ -30,7 +51,7 @@ export async function index(req, res) {
     search,
     estado,
     estado_pago,
-    id_sucursal: req.query.id_sucursal || null,
+    id_sucursal: sucursalConsulta(req, req.query.id_sucursal),
     id_cliente: req.query.id_cliente || null,
     es_venta_directa,
     limit: req.query.limit ? Number(req.query.limit) : 100,
@@ -46,11 +67,15 @@ export async function show(req, res) {
   const data = await getPedido(id, {
     includeDevoluciones: ['administrador', 'admin'].includes(userRole),
   });
+  assertSucursalPedido(req, data);
   res.json({ data });
 }
 
 export async function store(req, res) {
   const payload = pedidoCreatePayloadSchema.parse(req.body);
+  if (!esAdministrador(req) && Number(payload.id_sucursal) !== Number(req.user?.id_sucursal)) {
+    throw ApiError.forbidden('Solo puedes registrar pedidos en la sucursal asignada a tu sesión.');
+  }
   const data = await createPedido(payload, req.user?.id_empleado, req.user?.rol);
   res.status(201).json({
     data,
@@ -61,6 +86,11 @@ export async function store(req, res) {
 export async function update(req, res) {
   const id = pedidoIdSchema.parse(req.params.id);
   const payload = pedidoCreatePayloadSchema.parse(req.body);
+  const pedidoActual = await getPedido(id, { includeDevoluciones: false });
+  assertSucursalPedido(req, pedidoActual);
+  if (!esAdministrador(req) && Number(payload.id_sucursal) !== Number(req.user?.id_sucursal)) {
+    throw ApiError.forbidden('Solo puedes asignar pedidos a la sucursal de tu sesión.');
+  }
   const data = await updatePedido(id, payload, req.user?.id_empleado, req.user?.rol);
   res.json({ data, message: 'Pedido actualizado correctamente' });
 }
@@ -68,6 +98,9 @@ export async function update(req, res) {
 export async function storePago(req, res) {
   const id = pedidoIdSchema.parse(req.params.id);
   const payload = pagoPayloadSchema.parse(req.body);
+  const pedido = await getPedido(id, { includeDevoluciones: false });
+  assertSucursalPedido(req, pedido);
+  payload.id_empleado = req.user?.id_empleado;
   const data = await addPago(id, payload, req.user?.id_empleado);
   res.status(201).json({
     data,
@@ -78,6 +111,8 @@ export async function storePago(req, res) {
 export async function updateEstado(req, res) {
   const id = pedidoIdSchema.parse(req.params.id);
   const payload = pedidoEstadoPayloadSchema.parse(req.body);
+  const pedido = await getPedido(id, { includeDevoluciones: false });
+  assertSucursalPedido(req, pedido);
   const data = await changeEstado(id, payload, req.user?.id_empleado);
   res.json({
     data,
@@ -88,6 +123,8 @@ export async function updateEstado(req, res) {
 export async function cancelar(req, res) {
   const id = pedidoIdSchema.parse(req.params.id);
   const payload = pedidoCancelPayloadSchema.parse(req.body);
+  const pedido = await getPedido(id, { includeDevoluciones: false });
+  assertSucursalPedido(req, pedido);
   const data = await cancelPedido(id, payload, req.user?.id_empleado);
   res.json({
     data,
@@ -100,6 +137,9 @@ export async function stats(req, res) {
     req.query.es_venta_directa !== undefined && req.query.es_venta_directa !== ''
       ? req.query.es_venta_directa
       : null;
-  const data = await getPedidoStats({ es_venta_directa });
+  const data = await getPedidoStats({
+    es_venta_directa,
+    id_sucursal: sucursalConsulta(req, req.query.id_sucursal),
+  });
   res.json({ data });
 }

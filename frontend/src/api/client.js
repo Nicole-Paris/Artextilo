@@ -2,14 +2,14 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
 
 export async function request(path, options = {}) {
   let response;
-  const token = localStorage.getItem('artextilo_token');
+  localStorage.removeItem('artextilo_token');
 
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       ...options,
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers ?? {}),
       },
     });
@@ -24,11 +24,15 @@ export async function request(path, options = {}) {
 
   if (!response.ok) {
     const publicPaths = ['/login', '/recuperar-contrasena'];
-    const isAuthOrLogoRequest =
-      path.includes('/auth/') || path.includes('/global-values/logo');
+    const isPublicAuthRequest = [
+      '/auth/login',
+      '/auth/recuperar-password',
+      '/auth/verificar-codigo',
+      '/auth/restablecer-password',
+    ].some((authPath) => path.startsWith(authPath));
+    const isLogoRequest = path.includes('/global-values/logo');
 
-    if (response.status === 401 && !isAuthOrLogoRequest) {
-      localStorage.removeItem('artextilo_token');
+    if (response.status === 401 && !isPublicAuthRequest && !isLogoRequest) {
       localStorage.removeItem('artextilo_empleado');
       if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';

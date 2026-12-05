@@ -1662,7 +1662,7 @@ export async function cancelPedido(id, payload, userId = null) {
   }
 }
 
-export async function getPedidoStats({ es_venta_directa = null } = {}) {
+export async function getPedidoStats({ es_venta_directa = null, id_sucursal = null } = {}) {
   const params = [];
   let sql = `SELECT
        COUNT(*) AS total,
@@ -1684,6 +1684,11 @@ export async function getPedidoStats({ es_venta_directa = null } = {}) {
        ), 0) AS saldo_por_cobrar
      FROM pedido p
      WHERE p.deleted_at IS NULL`;
+
+  if (id_sucursal) {
+    sql += ' AND p.id_sucursal = ?';
+    params.push(Number(id_sucursal));
+  }
 
   if (es_venta_directa !== null && es_venta_directa !== undefined && es_venta_directa !== '') {
     sql += ' AND p.es_venta_directa = ?';

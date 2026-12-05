@@ -2,10 +2,9 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { normalizeRole } from '../lib/roles.js';
 
 export default function ProtectedRoute({ allowedRoles }) {
-  const token = localStorage.getItem('artextilo_token');
   const empleadoStr = localStorage.getItem('artextilo_empleado');
 
-  if (!token || !empleadoStr) {
+  if (!empleadoStr) {
     return <Navigate to="/login" replace />;
   }
 

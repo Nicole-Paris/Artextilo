@@ -1,13 +1,13 @@
 import nodemailer from 'nodemailer';
 
 function createTransporter() {
-  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
-  const port = Number(process.env.SMTP_PORT || 465);
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT);
   const secure = process.env.SMTP_SECURE === 'true' || port === 465;
-  const user = process.env.SMTP_USER || 'artextilo.soporte@gmail.com';
-  const pass = process.env.SMTP_PASS || 'tinemcwgurevgwfe';
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
 
-  if (!user || !pass) {
+  if (!host || !port || !user || !pass) {
     return null;
   }
 
@@ -24,7 +24,7 @@ function createTransporter() {
 
 export async function sendRecoveryCodeEmail({ to, nombre, codigo, expiraMinutos = 10 }) {
   const transporter = createTransporter();
-  const from = process.env.EMAIL_FROM || `"Artextilo" <${process.env.SMTP_USER || 'artextilo.soporte@gmail.com'}>`;
+  const from = process.env.EMAIL_FROM || `"Artextilo" <${process.env.SMTP_USER || ''}>`;
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -79,41 +79,23 @@ export async function sendRecoveryCodeEmail({ to, nombre, codigo, expiraMinutos 
   `;
 
   if (!transporter) {
-    console.log('\n======================================================');
-    console.log(' [Artextilo] MODO DESARROLLO - ENVÍO DE CORREO');
-    console.log(` Para: ${to} (${nombre})`);
-    console.log(` Código de recuperación: ${codigo}`);
-    console.log(` Válido por: ${expiraMinutos} minutos`);
-    console.log(' Nota: Configura SMTP_USER y SMTP_PASS en backend/.env para enviar correos reales por Gmail.');
-    console.log('======================================================\n');
-    return {
-      sent: false,
-      devMode: true,
-      message: 'Código generado y mostrado en consola (configura SMTP_USER en .env para envío real).',
-    };
+    console.error('[mailer] SMTP no configurado; no se envió el correo de recuperación.');
+    return { sent: false, devMode: true };
   }
 
   try {
-    const info = await transporter.sendMail({
+    await transporter.sendMail({
       from,
       to,
       subject: `Código de recuperación: ${codigo} - Artextilo`,
       text: `Hola ${nombre},\n\nTu código de recuperación de contraseña para Artextilo es: ${codigo}\n\nEste código es válido durante ${expiraMinutos} minutos.\nSi no solicitaste este código, haz caso omiso de este mensaje.`,
       html: htmlContent,
     });
-
-    console.log(`[mailer] Correo de recuperación enviado a ${to} (MessageId: ${info.messageId})`);
-    return { sent: true, devMode: false, messageId: info.messageId };
-  } catch (err) {
-    console.error('[mailer] Error al enviar correo por Gmail:', err);
-    console.log('\n======================================================');
-    console.log(' [Artextilo] RESPALDO EN CONSOLA (Fallo de SMTP)');
-    console.log(` Para: ${to} (${nombre})`);
-    console.log(` Código de recuperación: ${codigo}`);
-    console.log('======================================================\n');
-    throw new Error(
-      'No se pudo enviar el correo mediante Gmail. Verifica tus credenciales (contraseña de aplicación) en el archivo .env.',
-    );
+    console.log('[mailer] Recuperación enviada correctamente.');
+    return { sent: true, devMode: false };
+  } catch {
+    console.error('[mailer] No se pudo enviar el correo de recuperación.');
+    return { sent: false, devMode: false };
   }
 }
 
