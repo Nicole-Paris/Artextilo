@@ -270,7 +270,7 @@ export default function ClientesPage() {
       ciudad: form.ciudad.trim(),
       estado_republica: form.estado_republica.trim(),
       codigo_postal: form.codigo_postal.trim(),
-      es_frecuente: Boolean(form.es_frecuente),
+      es_frecuente: true,
       tiene_credito: form.tiene_credito,
       limite_credito: form.tiene_credito ? Number(form.limite_credito) : 0,
     };
@@ -394,9 +394,9 @@ export default function ClientesPage() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por nombre o teléfono…"
+              placeholder="Buscar por nombre…"
               className={cn(inputClass(false), 'pl-9')}
-              aria-label="Buscar clientes por nombre o teléfono"
+              aria-label="Buscar clientes por nombre"
             />
           </div>
 
@@ -789,14 +789,9 @@ export default function ClientesPage() {
                 id="cliente-es-frecuente"
                 data-field="es_frecuente"
                 type="checkbox"
-                checked={form.es_frecuente}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    es_frecuente: event.target.checked,
-                  }))
-                }
-                className="h-4 w-4 rounded border-line text-clay accent-clay focus:ring-clay"
+                checked
+                disabled
+                className="h-4 w-4 rounded border-line text-clay accent-clay focus:ring-clay disabled:cursor-not-allowed disabled:opacity-70"
               />
               Cliente frecuente
             </label>

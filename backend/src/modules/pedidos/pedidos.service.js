@@ -389,10 +389,8 @@ export async function listPedidos({
       OR c.nombre LIKE ?
       OR c.apellido_paterno LIKE ?
       OR c.apellido_materno LIKE ?
-      OR c.telefono LIKE ?
     )`;
     params.push(
-      `%${search}%`,
       `%${search}%`,
       `%${search}%`,
       `%${search}%`,

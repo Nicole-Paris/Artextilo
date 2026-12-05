@@ -196,7 +196,7 @@ function formatClienteOption(cliente) {
     .filter(Boolean)
     .join(' ')
     .trim();
-  return cliente.telefono ? `${fullName} · ${cliente.telefono}` : fullName;
+  return fullName;
 }
 
 function formatProductoOption(item) {
@@ -479,13 +479,7 @@ export default function PedidosPage() {
             .filter(Boolean)
             .join(' ')
             .toLowerCase();
-          const telefono = String(cliente.telefono || '').toLowerCase();
-
-          return (
-            etiqueta === normalized ||
-            nombreCompleto === normalized ||
-            (telefono && telefono === normalized)
-          );
+          return etiqueta === normalized || nombreCompleto === normalized;
         }) ?? null
       );
     },
@@ -523,8 +517,7 @@ export default function PedidosPage() {
     return clientes
       .filter((c) => {
         const full = `${c.nombre || ''} ${c.apellido_paterno || ''} ${c.apellido_materno || ''}`.toLowerCase();
-        const tel = String(c.telefono || '').toLowerCase();
-        return full.includes(q) || tel.includes(q);
+        return full.includes(q);
       })
       .slice(0, 8);
   }, [clientes, createForm.cliente_texto]);
@@ -1309,7 +1302,7 @@ export default function PedidosPage() {
     }
 
     if (!matchedCliente && !clienteTextoLimpio) {
-      setCreateError('Escribe el nombre o teléfono del cliente.');
+      setCreateError('Escribe el nombre del cliente.');
       return;
     }
 
@@ -1811,7 +1804,7 @@ export default function PedidosPage() {
                     id="pedido-buscar"
                     type="search"
                     className={cn(inputClass(), 'pl-9')}
-                    placeholder="Folio, cliente o teléfono…"
+                    placeholder="Folio o cliente…"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                   />
@@ -2274,7 +2267,7 @@ export default function PedidosPage() {
                           setClienteSearchOpen(true);
                         }}
                         onFocus={() => setClienteSearchOpen(true)}
-                        placeholder="Escribe nombre o teléfono…"
+                        placeholder="Escribe nombre del cliente…"
                         required
                         autoComplete="off"
                       />
