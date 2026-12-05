@@ -9,7 +9,7 @@ export default function Alert({ type = 'error', variant, children, className }) 
   return (
     <div
       className={cn(
-        'flex items-start gap-3 rounded-xl border px-4 py-3 text-sm leading-6',
+        'flex items-start gap-3 rounded-xl border px-4 py-3 font-sans text-sm leading-6',
         isSuccess
           ? 'border-emerald-300/80 bg-emerald-50 text-emerald-950 shadow-xs'
           : 'border-danger/20 bg-danger/10 text-danger-strong',

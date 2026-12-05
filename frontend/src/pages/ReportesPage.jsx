@@ -471,7 +471,7 @@ export default function ReportesPage() {
               <TrendingUp className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-ink">
+          <p className="mt-2 font-sans text-2xl font-bold text-ink">
             {formatMoney(data?.resumen?.total_ventas || 0)}
           </p>
           <p className="mt-1 text-xs text-muted">
@@ -488,7 +488,7 @@ export default function ReportesPage() {
               <CircleDollarSign className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-emerald-700">
+          <p className="mt-2 font-sans text-2xl font-bold text-emerald-700">
             {formatMoney(data?.resumen?.total_cobrado || 0)}
           </p>
           <p className="mt-1 text-xs text-muted">
@@ -505,7 +505,7 @@ export default function ReportesPage() {
               <Wallet className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-amber-700">
+          <p className="mt-2 font-sans text-2xl font-bold text-amber-700">
             {formatMoney(data?.resumen?.saldo_por_cobrar || 0)}
           </p>
           <p className="mt-1 text-xs text-muted">
@@ -522,7 +522,7 @@ export default function ReportesPage() {
               <Receipt className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-ink">
+          <p className="mt-2 font-sans text-2xl font-bold text-ink">
             {formatMoney(data?.resumen?.ticket_promedio || 0)}
           </p>
           <p className="mt-1 text-xs text-muted">
@@ -860,7 +860,7 @@ export default function ReportesPage() {
                   <div className="mt-4 border-t border-line/70 pt-3 space-y-2">
                     <div className="flex items-baseline justify-between">
                       <span className="text-xs text-muted">Total facturado:</span>
-                      <span className="font-display text-xl font-bold text-clay">
+                      <span className="font-sans text-xl font-bold text-clay">
                         {formatMoney(suc.total_ventas)}
                       </span>
                     </div>

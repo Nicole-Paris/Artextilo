@@ -60,7 +60,7 @@ function StatCard({ icon: Icon, label, value, hint, tone = 'clay' }) {
           <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
       </div>
-      <p className="mt-3 font-display text-2xl font-semibold text-ink">{value}</p>
+      <p className="mt-3 font-sans text-2xl font-semibold text-ink">{value}</p>
       {hint && <p className="mt-1 text-xs leading-5 text-muted">{hint}</p>}
     </div>
   );
