@@ -267,7 +267,7 @@ function StatCard({ icon: Icon, label, value, hint }) {
           <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
       </div>
-      <p className="mt-3 font-display text-2xl font-semibold text-ink">{value}</p>
+      <p className="mt-3 font-sans text-2xl font-semibold text-ink">{value}</p>
       {hint && <p className="mt-1 text-xs leading-5 text-muted">{hint}</p>}
     </div>
   );
@@ -302,7 +302,7 @@ function TotalsPanel({ totals }) {
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
           <dt className="font-semibold text-ink">Total</dt>
-          <dd className="font-display text-xl font-semibold text-ink">
+          <dd className="font-sans text-xl font-semibold text-ink">
             {formatMoney(totals.total)}
           </dd>
         </div>
@@ -3070,7 +3070,7 @@ export default function PedidosPage() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-display text-lg font-semibold text-ink">
+                    <p className="font-sans text-lg font-semibold text-ink">
                       {detail.cliente_nombre}
                     </p>
                     <p className="text-sm text-muted">
@@ -3322,7 +3322,7 @@ export default function PedidosPage() {
                 <div className="rounded-xl bg-sand/70 p-4 text-sm">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted">Saldo pendiente</span>
-                    <span className="font-display text-lg font-semibold text-ink">
+                    <span className="font-sans text-lg font-semibold text-ink">
                       {formatMoney(pagoTarget.saldo_pendiente)}
                     </span>
                   </div>

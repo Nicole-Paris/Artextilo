@@ -28,6 +28,10 @@ export async function show(req, res) {
 
 export async function store(req, res) {
   const payload = clientePayloadSchema.parse(req.body);
+  if (!isAdmin(req.user?.rol)) {
+    delete payload.tiene_credito;
+    delete payload.limite_credito;
+  }
   const cliente = await createCliente(payload, req.user?.id_empleado);
   res.status(201).json({ data: cliente, message: 'Cliente registrado correctamente' });
 }
@@ -35,8 +39,16 @@ export async function store(req, res) {
 export async function update(req, res) {
   const id = clienteIdSchema.parse(req.params.id);
   const payload = clientePayloadSchema.parse(req.body);
+  if (!isAdmin(req.user?.rol)) {
+    delete payload.tiene_credito;
+    delete payload.limite_credito;
+  }
   const cliente = await updateCliente(id, payload, req.user?.id_empleado);
   res.json({ data: cliente, message: 'Cliente actualizado correctamente' });
+}
+
+function isAdmin(role) {
+  return ['administrador', 'admin'].includes(String(role || '').trim().toLowerCase());
 }
 
 export async function updateCredito(req, res) {

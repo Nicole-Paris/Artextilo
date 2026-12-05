@@ -648,7 +648,7 @@ export default function PuntoVentaPage() {
 
             <div className="rounded-2xl border border-line bg-paper p-4 shadow-soft">
               <span className="text-xs font-semibold text-muted">Total Cobrado</span>
-              <p className="mt-1 font-display text-2xl font-bold text-clay">
+              <p className="mt-1 font-sans text-2xl font-bold text-clay">
                 {formatMoney(totalVendidoHistorial)}
               </p>
               <p className="text-[11px] text-muted mt-0.5">Ingresos directos por venta rápida</p>
@@ -733,7 +733,7 @@ export default function PuntoVentaPage() {
                         <td className="px-4 py-3 text-muted">
                           {v.total_piezas} {v.total_piezas === 1 ? 'pieza' : 'piezas'}
                         </td>
-                        <td className="px-4 py-3 font-display font-bold text-sm text-ink">
+                        <td className="px-4 py-3 font-sans font-bold text-sm text-ink">
                           {formatMoney(v.total)}
                         </td>
                         <td className="px-4 py-3">
@@ -937,7 +937,7 @@ export default function PuntoVentaPage() {
                     </div>
 
                     <div className="mt-3 flex items-center justify-between pt-2 border-t border-line/60">
-                      <span className="font-display font-bold text-base text-ink">
+                      <span className="font-sans font-bold text-base text-ink">
                         {formatMoney(item.producto_precio)}
                       </span>
 
@@ -1149,7 +1149,7 @@ export default function PuntoVentaPage() {
                 </div>
               )}
 
-              <div className="flex justify-between items-baseline pt-2 border-t border-line font-display text-ink">
+              <div className="flex justify-between items-baseline pt-2 border-t border-line font-sans text-ink">
                 <span className="text-sm font-bold">TOTAL</span>
                 <span className="text-2xl font-black text-clay">
                   {formatMoney(total)}
@@ -1216,7 +1216,7 @@ export default function PuntoVentaPage() {
             <span className="text-xs uppercase tracking-wider text-muted font-bold">
               Total a Pagar
             </span>
-            <p className="font-display text-3xl font-black text-clay mt-0.5">
+            <p className="font-sans text-3xl font-black text-clay mt-0.5">
               {formatMoney(total)}
             </p>
             <p className="text-xs text-muted mt-1">

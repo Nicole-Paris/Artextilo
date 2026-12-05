@@ -193,7 +193,7 @@ export default function RecuperarPasswordPage() {
       <section className="relative flex flex-col justify-between bg-black px-8 py-10 sm:px-12 md:py-16 lg:px-16 text-white min-h-[380px] md:min-h-screen">
         {/* PARTE SUPERIOR: ACCESO (mismo tamaño y posición que BIENVENIDO en Login) */}
         <div>
-          <h1 className="font-sans text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.2em] text-[#AF9241] uppercase">
+          <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.2em] text-[#AF9241] uppercase">
             Acceso
           </h1>
         </div>
@@ -211,7 +211,7 @@ export default function RecuperarPasswordPage() {
             />
           </div>
 
-          <h2 className="font-sans text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight text-white leading-tight">
+          <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight text-white leading-tight">
             {paso === 4 ? (
               <>
                 ¡Contraseña
@@ -246,7 +246,7 @@ export default function RecuperarPasswordPage() {
         <div className="w-full max-w-md space-y-8">
           {/* TÍTULO DEL PASO CON SUBRAYADO (igual a Iniciar Sesión) */}
           <div className="text-center">
-            <h2 className="font-sans text-xl sm:text-2xl font-semibold tracking-wider text-black uppercase">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-wider text-black uppercase">
               {currentCopy.rightEyebrow}
             </h2>
             <div className="mx-auto mt-2 h-0.5 w-24 bg-black" />
