@@ -69,9 +69,7 @@ export default function LoginPage() {
         throw new Error('No se recibieron los datos del empleado.');
       }
 
-      if (response.data.token) {
-        localStorage.setItem('artextilo_token', response.data.token);
-      }
+      localStorage.removeItem('artextilo_token');
       localStorage.setItem('artextilo_empleado', JSON.stringify(response.data));
 
       const rol = String(response.data.rol || '').trim().toLowerCase();

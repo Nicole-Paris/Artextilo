@@ -81,7 +81,7 @@ export default function App() {
           <Route
             path="/"
             element={
-              localStorage.getItem('artextilo_token') && localStorage.getItem('artextilo_empleado')
+              localStorage.getItem('artextilo_empleado')
                 ? <Navigate to="/" replace />
                 : <Navigate to="/login" replace />
             }

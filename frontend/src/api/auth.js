@@ -8,6 +8,10 @@ export const authApi = {
     });
   },
 
+  logout() {
+    return request('/auth/logout', { method: 'POST' });
+  },
+
   solicitarRecuperacion(payload) {
     return request('/auth/recuperar-password', {
       method: 'POST',

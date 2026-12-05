@@ -263,6 +263,7 @@ export default function Layout() {
   }
 
   function handleLogout() {
+    authApi.logout().catch(() => {});
     localStorage.removeItem('artextilo_token');
     localStorage.removeItem('artextilo_empleado');
     setEmpleado(null);
