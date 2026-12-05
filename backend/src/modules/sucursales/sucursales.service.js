@@ -35,8 +35,8 @@ export async function listSucursales({ search = '', archived = false } = {}) {
   let sql = `${BASE_SELECT} WHERE ${scope(archived)}`;
 
   if (search) {
-    sql += ' AND (nombre LIKE ? OR direccion LIKE ? OR telefono LIKE ?)';
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    sql += ' AND (nombre LIKE ? OR direccion LIKE ?)';
+    params.push(`%${search}%`, `%${search}%`);
   }
 
   sql += archived ? ' ORDER BY deleted_at DESC, nombre ASC' : ' ORDER BY nombre ASC';

@@ -11,7 +11,6 @@ import {
   Plus,
   Printer,
   Receipt,
-  RefreshCw,
   Search,
   ShoppingBag,
   Store,
@@ -686,16 +685,6 @@ export default function PuntoVentaPage() {
               )}
             </div>
 
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={loadHistorialVentas}
-              loading={loadingHistorial}
-              className="gap-1.5 text-xs shrink-0"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Actualizar lista
-            </Button>
           </div>
 
           {/* Tabla de ventas registradas */}

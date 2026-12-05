@@ -147,9 +147,8 @@ export async function listDevoluciones({ search, metodo, id_sucursal, desde, has
     sql += ` AND (
       CONCAT('P-', LPAD(p.id_pedido, 4, '0')) LIKE ?
       OR CONCAT_WS(' ', c.nombre, c.apellido_paterno, c.apellido_materno) LIKE ?
-      OR c.telefono LIKE ?
     )`;
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    params.push(`%${search}%`, `%${search}%`);
   }
 
   if (metodo) {

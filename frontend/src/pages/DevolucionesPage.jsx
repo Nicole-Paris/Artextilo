@@ -395,7 +395,7 @@ export default function DevolucionesPage({ embedded = false }) {
                 id="devolucion-buscar"
                 type="search"
                 className={cn(inputClass(), 'pl-9')}
-                placeholder="Folio, cliente o teléfono…"
+                placeholder="Folio o cliente…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
