@@ -1,8 +1,11 @@
 import bcrypt from 'bcryptjs';
+import { randomBytes, randomInt } from 'node:crypto';
 import { pool } from '../../config/db.js';
 import { ApiError } from '../../lib/ApiError.js';
 import { sendRecoveryCodeEmail } from '../../lib/mailer.js';
 import { generateToken } from '../../middlewares/authMiddleware.js';
+
+const DUMMY_PASSWORD_HASH = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
 
 export async function loginEmpleado({ correo, contrasena }) {
   const [empleados] = await pool.execute(
@@ -21,23 +24,21 @@ export async function loginEmpleado({ correo, contrasena }) {
   );
 
   if (empleados.length === 0) {
-    throw ApiError.unauthorized('Correo o contraseña incorrectos');
+    await bcrypt.compare(contrasena, DUMMY_PASSWORD_HASH);
+    throw ApiError.unauthorized('Credenciales no válidas.');
   }
 
   const empleado = empleados[0];
 
   if (empleado.estado !== 'activo') {
-    throw ApiError.unauthorized('El empleado se encuentra inactivo');
+    await bcrypt.compare(contrasena, DUMMY_PASSWORD_HASH);
+    throw ApiError.unauthorized('Credenciales no válidas.');
   }
 
   // Verificar si la cuenta se encuentra bloqueada temporalmente
   if (empleado.bloqueado_hasta && new Date(empleado.bloqueado_hasta) > new Date()) {
-    const minutosRestantes = Math.ceil(
-      (new Date(empleado.bloqueado_hasta).getTime() - Date.now()) / 60000,
-    );
-    throw ApiError.forbidden(
-      `Cuenta bloqueada temporalmente por seguridad debido a múltiples intentos fallidos. Intenta nuevamente en ${minutosRestantes} minuto(s).`,
-    );
+    await bcrypt.compare(contrasena, DUMMY_PASSWORD_HASH);
+    throw ApiError.unauthorized('Credenciales no válidas.');
   }
 
   const passwordCorrecta = await bcrypt.compare(
@@ -47,22 +48,16 @@ export async function loginEmpleado({ correo, contrasena }) {
 
   if (!passwordCorrecta) {
     const nuevosIntentos = Number(empleado.intentos_fallidos || 0) + 1;
-    let bloqueadoHasta = null;
-    let mensaje = 'Correo o contraseña incorrectos';
-
-    if (nuevosIntentos >= 5) {
-      bloqueadoHasta = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
-      mensaje = 'Has alcanzado 5 intentos fallidos. Por seguridad, tu cuenta ha sido bloqueada temporalmente por 15 minutos.';
-    } else {
-      mensaje = `Correo o contraseña incorrectos. Intentos restantes antes del bloqueo: ${5 - nuevosIntentos}.`;
-    }
+    const bloqueadoHasta = nuevosIntentos >= 5
+      ? new Date(Date.now() + 15 * 60 * 1000)
+      : null;
 
     await pool.execute(
       `UPDATE empleado SET intentos_fallidos = ?, bloqueado_hasta = ? WHERE id_empleado = ?`,
       [nuevosIntentos, bloqueadoHasta, empleado.id_empleado],
     );
 
-    throw ApiError.unauthorized(mensaje);
+    throw ApiError.unauthorized('Credenciales no válidas.');
   }
 
   // Si el login fue exitoso y tenía intentos fallidos o bloqueo, reiniciar
@@ -130,6 +125,7 @@ async function getMinutosVigenciaCodigo() {
 }
 
 export async function solicitarRecuperacion({ correo }) {
+  const minutosVigencia = await getMinutosVigenciaCodigo();
   const [empleados] = await pool.execute(
     `SELECT id_empleado, nombre, apellido_paterno, correo, estado
      FROM empleado
@@ -139,18 +135,16 @@ export async function solicitarRecuperacion({ correo }) {
   );
 
   if (empleados.length === 0) {
-    throw ApiError.notFound('No existe ninguna cuenta de empleado registrada con este correo electrónico.');
+    return { correo, expiraEnMinutos: minutosVigencia, message: 'Si el correo corresponde a una cuenta activa, recibirás instrucciones para recuperar el acceso.' };
   }
 
   const empleado = empleados[0];
 
   if (empleado.estado !== 'activo') {
-    throw ApiError.forbidden('Esta cuenta de empleado se encuentra inactiva. Contacta al administrador.');
+    return { correo, expiraEnMinutos: minutosVigencia, message: 'Si el correo corresponde a una cuenta activa, recibirás instrucciones para recuperar el acceso.' };
   }
 
-  const minutosVigencia = await getMinutosVigenciaCodigo();
-
-  const codigo = Math.floor(100000 + Math.random() * 900000).toString();
+  const codigo = randomInt(100000, 1000000).toString();
   const codigoHash = await bcrypt.hash(codigo, 10);
 
   await pool.execute(
@@ -168,23 +162,23 @@ export async function solicitarRecuperacion({ correo }) {
 
   const nombreCompleto = `${empleado.nombre} ${empleado.apellido_paterno}`.trim();
 
-  const resultadoEnvio = await sendRecoveryCodeEmail({
+  const emailResult = await sendRecoveryCodeEmail({
     to: empleado.correo,
     nombre: nombreCompleto,
     codigo,
     expiraMinutos: minutosVigencia,
   });
-
-  if (resultadoEnvio.devMode) {
-    console.log(`\n========================================`);
-    console.log(`[SEGURIDAD DEV] Código para ${empleado.correo}: [ ${codigo} ]`);
-    console.log(`========================================\n`);
+  if (!emailResult.sent) {
+    await pool.execute(
+      `UPDATE codigo_recuperacion SET usado = 1 WHERE id_empleado = ? AND usado = 0`,
+      [empleado.id_empleado],
+    );
   }
 
   return {
-    correo: empleado.correo,
+    correo,
     expiraEnMinutos: minutosVigencia,
-    message: 'Se ha enviado un código de recuperación a tu correo electrónico.',
+    message: 'Si el correo corresponde a una cuenta activa, recibirás instrucciones para recuperar el acceso.',
   };
 }
 
@@ -202,6 +196,9 @@ export async function verificarCodigo({ correo, codigo }) {
   }
 
   const empleado = empleados[0];
+  if (empleado.estado !== 'activo') {
+    throw ApiError.badRequest('Código inválido o expirado.');
+  }
 
   const [codigos] = await pool.execute(
     `SELECT id_codigo, codigo_hash, expira_en, (expira_en < NOW()) AS expirado
@@ -248,6 +245,9 @@ export async function restablecerPassword({ correo, codigo, nueva_contrasena }) 
   }
 
   const empleado = empleados[0];
+  if (empleado.estado !== 'activo') {
+    throw ApiError.badRequest('Código inválido o expirado.');
+  }
 
   const [codigos] = await pool.execute(
     `SELECT id_codigo, codigo_hash, expira_en, (expira_en < NOW()) AS expirado
