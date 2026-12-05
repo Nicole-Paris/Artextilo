@@ -20,6 +20,7 @@ import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import { cn } from '../lib/cn.js';
+import { isAdmin } from '../lib/roles.js';
 
 const EMPTY_FORM = {
   nombre: '',
@@ -125,6 +126,14 @@ function validateForm(form) {
 }
 
 export default function ClientesPage() {
+  let sessionEmployee = null;
+  try {
+    sessionEmployee = JSON.parse(localStorage.getItem('artextilo_empleado') || 'null');
+  } catch {
+    sessionEmployee = null;
+  }
+  const puedeGestionarCredito = isAdmin(sessionEmployee);
+
   const [clientes, setClientes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -274,6 +283,10 @@ export default function ClientesPage() {
       tiene_credito: form.tiene_credito,
       limite_credito: form.tiene_credito ? Number(form.limite_credito) : 0,
     };
+    if (!puedeGestionarCredito) {
+      delete payload.tiene_credito;
+      delete payload.limite_credito;
+    }
 
     try {
       const response = editing
@@ -805,6 +818,7 @@ export default function ClientesPage() {
                 data-field="tiene_credito"
                 type="checkbox"
                 checked={form.tiene_credito}
+                disabled={!puedeGestionarCredito}
                 onChange={(event) => {
                   const tieneCredito = event.target.checked;
                   setForm((current) => ({
@@ -829,7 +843,7 @@ export default function ClientesPage() {
               Tiene crédito
             </label>
 
-            {form.tiene_credito && (
+            {puedeGestionarCredito && form.tiene_credito && (
               <Field
                 label="Límite de crédito"
                 htmlFor="cliente-limite-credito"
