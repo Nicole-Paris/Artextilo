@@ -45,11 +45,8 @@ export async function listClientes({ search = '', solo_frecuentes = false } = {}
   }
 
   if (search) {
-    sql += ` AND (
-      CONCAT_WS(' ', nombre, apellido_paterno, apellido_materno) LIKE ?
-      OR telefono LIKE ?
-    )`;
-    params.push(`%${search}%`, `%${search}%`);
+    sql += " AND CONCAT_WS(' ', nombre, apellido_paterno, apellido_materno) LIKE ?";
+    params.push(`%${search}%`);
   }
 
   sql += ' ORDER BY nombre ASC, apellido_paterno ASC';
