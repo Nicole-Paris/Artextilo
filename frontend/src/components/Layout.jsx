@@ -92,7 +92,7 @@ function SidebarContent({ onNavigate, logoUrl, rol }) {
             }}
           />
         </div>
-        <span className="mt-2 text-lg font-bold tracking-wider text-white">
+        <span className="mt-2 font-display text-lg font-bold tracking-wider text-white">
           Artextilo
         </span>
       </Link>

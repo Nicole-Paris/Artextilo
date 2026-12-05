@@ -81,7 +81,7 @@ function StatCard({ icon: Icon, label, value, hint }) {
           <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
       </div>
-      <p className="mt-3 font-display text-2xl font-semibold text-ink">{value}</p>
+      <p className="mt-3 font-sans text-2xl font-semibold text-ink">{value}</p>
       {hint && <p className="mt-1 text-xs leading-5 text-muted">{hint}</p>}
     </div>
   );
@@ -851,7 +851,7 @@ export default function CajaPage() {
                 </div>
                 <div className="col-span-2 border-t border-line pt-2">
                   <dt className="text-xs text-muted">Saldo esperado en efectivo</dt>
-                  <dd className="font-display text-lg font-semibold text-ink">
+                  <dd className="font-sans text-lg font-semibold text-ink">
                     {formatMoney(closeTarget.saldo_esperado)}
                   </dd>
                 </div>

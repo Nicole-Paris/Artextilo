@@ -93,7 +93,7 @@ export default function LoginPage() {
       <section className="relative flex flex-col justify-between bg-black px-8 py-10 sm:px-12 md:py-16 lg:px-16 text-white min-h-[380px] md:min-h-screen">
         {/* PARTE SUPERIOR: BIENVENIDO */}
         <div>
-          <h1 className="font-sans text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.2em] text-[#AF9241] uppercase">
+          <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.2em] text-[#AF9241] uppercase">
             Bienvenido
           </h1>
         </div>
@@ -126,7 +126,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md space-y-8">
           {/* TÍTULO INICIAR SESIÓN CON SUBRAYADO */}
           <div className="text-center">
-            <h2 className="font-sans text-xl sm:text-2xl font-semibold tracking-wider text-black uppercase">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-wider text-black uppercase">
               Iniciar Sesión
             </h2>
             <div className="mx-auto mt-2 h-0.5 w-24 bg-black" />
