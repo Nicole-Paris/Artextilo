@@ -419,14 +419,12 @@ export default function SucursalesPage() {
 
   function renderActions(sucursal) {
     return (
-      <>
-        <IconButton
-          label={`Editar ${sucursal.nombre}`}
-          icon={Pencil}
-          variant="edit"
-          onClick={() => openEdit(sucursal)}
-        />
-      </>
+      <IconButton
+        label={`Editar ${sucursal.nombre}`}
+        icon={Pencil}
+        variant="edit"
+        onClick={() => openEdit(sucursal)}
+      />
     );
   }
 
@@ -441,7 +439,7 @@ export default function SucursalesPage() {
           if (event.target.value === 'inactiva') {
             setSucursalEstadoTarget(sucursal);
           } else {
-            handleToggleEstadoSucursal(sucursal, 'activa');
+            void handleToggleEstadoSucursal(sucursal, 'activa');
           }
         }}
         className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${activa
@@ -466,7 +464,7 @@ export default function SucursalesPage() {
           if (event.target.value === 'inactivo') {
             setEstadoTarget(empleado);
           } else {
-            handleToggleEstado(empleado, 'activo');
+            void handleToggleEstado(empleado, 'activo');
           }
         }}
         className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${activo
