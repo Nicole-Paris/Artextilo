@@ -273,6 +273,17 @@ Para el desarrollo de la interfaz de usuario se usó React debido a que permite 
 
 <img width="579" height="227" alt="image" src="https://github.com/user-attachments/assets/fdb98504-ccaa-4164-b96c-51cefc418fc9" />
 
+## Despliegue en Netlify
+
+Netlify publica el frontend. La API y la base de datos deben estar desplegadas por separado. El archivo `netlify.toml` configura el build de Vite, el enrutamiento de React y el proxy de `/api` al backend.
+
+1. Sube el repositorio a GitHub y crea un sitio en Netlify conectado a ese repositorio. Netlify detectará los ajustes del archivo `netlify.toml`.
+2. En la configuración del sitio, agrega la variable de entorno `API_ORIGIN` con la URL HTTPS base de tu backend, sin ruta ni barra final. Por ejemplo: `https://artextilo-api.onrender.com`.
+3. Despliega el sitio. Netlify construirá el frontend y enviará las peticiones `/api` al backend mediante un proxy del mismo origen.
+4. En el backend, configura `CLIENT_ORIGIN` con la URL pública de Netlify, `NODE_ENV=production` y las variables de conexión a la base de datos. Para una base TiDB Cloud, configura también `DB_SSL=true`.
+
+Al desplegar desde una rama de vista previa, configura `API_ORIGIN` también para ese contexto. La URL del sitio de Netlify debe coincidir con uno de los orígenes permitidos por `CLIENT_ORIGIN` en el backend para que la sesión y las operaciones de escritura funcionen.
+
 ## Backend 
 El backend se desarrolló usando JavaScript en entorno de Node.js para mantener un mismo lenguaje en el frontend y en el servidor unificando el desarrollo facilitando la comunicación con formato JSON y agiliza el mantenimiento, el backend es el intermediario entre la interfaz y la base de datos encargándose de validar las credenciales de inicio de sesión, cifrar contraseñas y automatizar los cálculos del negocio como el descuento de mayoreo  a partir de 10  piezas, el anticipo del 50% en los pedidos, los saldos pendientes y los cortes de caja para asegurar que por cada venta de un producto o cancelación de un pedidos el sistema actualice las existencias en el inventario en tiempo real en tiempo real para no tener inconsistencias 
 
