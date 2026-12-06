@@ -11,8 +11,6 @@ import {
   Store,
   Users,
   UserPlus,
-  UserRoundCheck,
-  UserRoundX,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -420,7 +418,6 @@ export default function SucursalesPage() {
   }, [busquedaEmpleado, empleadosAsignados]);
 
   function renderActions(sucursal) {
-    const activa = sucursal.estado === 'activa';
     return (
       <>
         <IconButton
@@ -429,19 +426,57 @@ export default function SucursalesPage() {
           variant="edit"
           onClick={() => openEdit(sucursal)}
         />
-        <Button
-          type="button"
-          size="sm"
-          variant={activa ? 'danger' : 'secondary'}
-          aria-label={`${activa ? 'Desactivar' : 'Activar'} ${sucursal.nombre}`}
-          loading={updatingSucursalEstadoId === sucursal.id_sucursal}
-          onClick={() => activa
-            ? setSucursalEstadoTarget(sucursal)
-            : handleToggleEstadoSucursal(sucursal, 'activa')}
-        >
-          {activa ? 'Desactivar' : 'Activar'}
-        </Button>
       </>
+    );
+  }
+
+  function renderSucursalEstado(sucursal) {
+    const activa = sucursal.estado === 'activa';
+    return (
+      <select
+        value={sucursal.estado}
+        aria-label={`Estado de ${sucursal.nombre}`}
+        disabled={updatingSucursalEstadoId === sucursal.id_sucursal}
+        onChange={(event) => {
+          if (event.target.value === 'inactiva') {
+            setSucursalEstadoTarget(sucursal);
+          } else {
+            handleToggleEstadoSucursal(sucursal, 'activa');
+          }
+        }}
+        className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${activa
+          ? 'bg-forest/10 text-forest'
+          : 'bg-red-100 text-red-700'
+        }`}
+      >
+        <option value="activa">Activa</option>
+        <option value="inactiva">Inactiva</option>
+      </select>
+    );
+  }
+
+  function renderEmpleadoEstado(empleado) {
+    const activo = empleado.estado === 'activo';
+    return (
+      <select
+        value={empleado.estado}
+        aria-label={`Estado de ${empleado.nombre} ${empleado.apellido_paterno || ''}`.trim()}
+        disabled={updatingEstadoId === empleado.id_empleado}
+        onChange={(event) => {
+          if (event.target.value === 'inactivo') {
+            setEstadoTarget(empleado);
+          } else {
+            handleToggleEstado(empleado, 'activo');
+          }
+        }}
+        className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${activo
+          ? 'bg-forest/10 text-forest'
+          : 'bg-red-100 text-red-700'
+        }`}
+      >
+        <option value="activo">Activo</option>
+        <option value="inactivo">Inactivo</option>
+      </select>
     );
   }
 
@@ -568,16 +603,7 @@ export default function SucursalesPage() {
                             <div className="min-w-0">
                               <p className="font-semibold text-ink flex items-center gap-2">
                                 {sucursal.nombre}
-                                <span
-                                  className={cn(
-                                    'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase',
-                                    sucursal.estado === 'activa'
-                                      ? 'bg-forest/10 text-forest'
-                                      : 'bg-red-100 text-red-700',
-                                  )}
-                                >
-                                  {sucursal.estado === 'activa' ? 'Activa' : 'Inactiva'}
-                                </span>
+                                {renderSucursalEstado(sucursal)}
                                 {isSelected && (
                                   <span className="text-[10px] font-bold uppercase bg-forest text-white px-1.5 py-0.5 rounded">
                                     Seleccionada
@@ -643,16 +669,7 @@ export default function SucursalesPage() {
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-ink flex items-center gap-2">
                           {sucursal.nombre}
-                          <span
-                            className={cn(
-                              'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase',
-                              sucursal.estado === 'activa'
-                                ? 'bg-forest/10 text-forest'
-                                : 'bg-red-100 text-red-700',
-                            )}
-                          >
-                            {sucursal.estado === 'activa' ? 'Activa' : 'Inactiva'}
-                          </span>
+                          {renderSucursalEstado(sucursal)}
                           {isSelected && (
                             <span className="text-[10px] font-bold uppercase bg-forest text-white px-1.5 py-0.5 rounded">
                               Seleccionada
@@ -772,14 +789,7 @@ export default function SucursalesPage() {
                               <p className="font-semibold text-ink truncate text-sm">
                                 {emp.nombre} {emp.apellido_paterno}
                               </p>
-                              <span
-                                className={cn(
-                                  'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0',
-                                  activo ? 'bg-sage text-forest' : 'bg-danger/10 text-danger',
-                                )}
-                              >
-                                {activo ? 'Activo' : 'Inactivo'}
-                              </span>
+                              {renderEmpleadoEstado(emp)}
                             </div>
                             <p className="text-xs text-muted truncate">{emp.correo}</p>
                             <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
@@ -797,20 +807,13 @@ export default function SucursalesPage() {
                           </div>
                         </div>
 
-                        {/* Acciones de empleado: Editar y Cambiar Estado */}
+                        {/* Acciones del empleado */}
                         <div className="flex items-center justify-end gap-1 border-t border-line/60 pt-2.5">
                           <IconButton
                             label={`Editar ${emp.nombre}`}
                             icon={Pencil}
                             variant="edit"
                             onClick={() => abrirModalEditarEmpleado(emp)}
-                          />
-                          <IconButton
-                            label={activo ? `Desactivar ${emp.nombre}` : `Activar ${emp.nombre}`}
-                            icon={activo ? UserRoundX : UserRoundCheck}
-                            variant={activo ? 'archive' : 'restore'}
-                            onClick={() => (activo ? setEstadoTarget(emp) : handleToggleEstado(emp, 'activo'))}
-                            loading={updatingEstadoId === emp.id_empleado}
                           />
                         </div>
                       </div>

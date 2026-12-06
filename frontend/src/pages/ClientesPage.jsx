@@ -87,9 +87,7 @@ function validateForm(form) {
     errors.telefono = 'El teléfono debe tener entre 10 y 15 dígitos';
   }
 
-  if (!form.direccion.trim()) {
-    errors.direccion = 'La dirección es obligatoria';
-  } else if (form.direccion.trim().length > 150) {
+  if (form.direccion.trim().length > 150) {
     errors.direccion = 'La dirección no puede exceder 150 caracteres';
   }
 
@@ -275,7 +273,7 @@ export default function ClientesPage() {
       apellido_materno: form.apellido_materno?.trim() || null,
       telefono: form.telefono.trim(),
       correo: form.correo.trim(),
-      direccion: form.direccion.trim(),
+      direccion: form.direccion.trim() || null,
       ciudad: form.ciudad.trim(),
       estado_republica: form.estado_republica.trim(),
       codigo_postal: form.codigo_postal.trim(),
@@ -774,7 +772,7 @@ export default function ClientesPage() {
           </Field>
 
           <Field
-            label="Dirección"
+            label="Dirección (opcional)"
             htmlFor="cliente-direccion"
             error={visibleFieldErrors.direccion}
           >
@@ -787,7 +785,6 @@ export default function ClientesPage() {
               className={cn(inputClass(visibleFieldErrors.direccion), 'min-h-24 resize-y')}
               maxLength={150}
               autoComplete="street-address"
-              required
             />
           </Field>
 
