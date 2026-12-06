@@ -946,6 +946,54 @@ export async function createPedido(payload, userId = null, userRole = null) {
 }
 
 
+async function prepararPagoAdicionalEdicion(
+  connection,
+  payload,
+  total,
+  totalPagadoExistente,
+  userId,
+) {
+  const pago = payload.pago_adicional;
+  if (!pago) return null;
+
+  const monto = Number(pago.monto);
+  if (pago.metodo_pago === 'credito' && payload.condicion_pago !== 'credito') {
+    throw ApiError.badRequest('Solo los pedidos a credito pueden pagarse con credito');
+  }
+  if (monto > total - totalPagadoExistente) {
+    throw ApiError.badRequest('El pago adicional no puede exceder el saldo pendiente del pedido actualizado');
+  }
+
+  const idEmpleadoPago = Number(pago.id_empleado || userId || payload.id_empleado);
+  const empleadoPago = await getEmpleadoActivo(connection, idEmpleadoPago);
+  if (
+    empleadoPago.rol !== 'administrador' &&
+    Number(empleadoPago.id_sucursal) !== Number(payload.id_sucursal)
+  ) {
+    throw ApiError.badRequest('El empleado que recibe el pago no pertenece a la sucursal del pedido');
+  }
+
+  const idCorteCaja = await getOpenCorteId(connection, idEmpleadoPago);
+  const saldoAntesDelPago = total - totalPagadoExistente;
+  let concepto = 'abono';
+  if (monto >= saldoAntesDelPago) {
+    concepto = 'liquidacion';
+  } else if (totalPagadoExistente === 0) {
+    concepto = 'anticipo';
+  }
+
+  return { ...pago, monto, idEmpleadoPago, idCorteCaja, concepto };
+}
+
+function validarTotalesEdicion(total, totalPagado, anticipoRequerido, pedidoActual) {
+  if (totalPagado > total) {
+    throw ApiError.conflict('El total no puede ser menor que los pagos ya registrados');
+  }
+  if (pedidoActual.estado === 'en_proceso' && totalPagado < anticipoRequerido) {
+    throw ApiError.conflict('El pedido debe conservar cubierto el anticipo requerido mientras esta en proceso');
+  }
+}
+
 async function calcularTotalesEdicion(
   connection,
   payload,
@@ -967,46 +1015,15 @@ async function calcularTotalesEdicion(
   const anticipoPorcentaje = await getGlobalNumber(connection, 'anticipo_porcentaje', 50);
   const anticipoRequerido = Math.ceil((total * anticipoPorcentaje) / 100);
   const totalPagadoExistente = await getTotalPagado(connection, pedidoActual.id_pedido);
-  let pagoAdicional = null;
-  let totalPagado = totalPagadoExistente;
-
-  if (payload.pago_adicional) {
-    const pago = payload.pago_adicional;
-    const monto = Number(pago.monto);
-    if (pago.metodo_pago === 'credito' && payload.condicion_pago !== 'credito') {
-      throw ApiError.badRequest('Solo los pedidos a credito pueden pagarse con credito');
-    }
-    if (monto > total - totalPagadoExistente) {
-      throw ApiError.badRequest('El pago adicional no puede exceder el saldo pendiente del pedido actualizado');
-    }
-
-    const idEmpleadoPago = Number(pago.id_empleado || userId || payload.id_empleado);
-    const empleadoPago = await getEmpleadoActivo(connection, idEmpleadoPago);
-    if (
-      empleadoPago.rol !== 'administrador' &&
-      Number(empleadoPago.id_sucursal) !== Number(payload.id_sucursal)
-    ) {
-      throw ApiError.badRequest('El empleado que recibe el pago no pertenece a la sucursal del pedido');
-    }
-
-    const idCorteCaja = await getOpenCorteId(connection, idEmpleadoPago);
-    const saldoAntesDelPago = total - totalPagadoExistente;
-    let concepto = 'abono';
-    if (monto >= saldoAntesDelPago) {
-      concepto = 'liquidacion';
-    } else if (totalPagadoExistente === 0) {
-      concepto = 'anticipo';
-    }
-    pagoAdicional = { ...pago, monto, idEmpleadoPago, idCorteCaja, concepto };
-    totalPagado += monto;
-  }
-
-  if (totalPagado > total) {
-    throw ApiError.conflict('El total no puede ser menor que los pagos ya registrados');
-  }
-  if (pedidoActual.estado === 'en_proceso' && totalPagado < anticipoRequerido) {
-    throw ApiError.conflict('El pedido debe conservar cubierto el anticipo requerido mientras esta en proceso');
-  }
+  const pagoAdicional = await prepararPagoAdicionalEdicion(
+    connection,
+    payload,
+    total,
+    totalPagadoExistente,
+    userId,
+  );
+  const totalPagado = totalPagadoExistente + (pagoAdicional?.monto ?? 0);
+  validarTotalesEdicion(total, totalPagado, anticipoRequerido, pedidoActual);
 
   await validarCreditoPedido(
     connection,

@@ -45,11 +45,7 @@ export const clientePayloadSchema = z.object({
     .string({ error: 'El teléfono es obligatorio' })
     .trim()
     .regex(/^\d{10,15}$/, 'El teléfono debe tener entre 10 y 15 dígitos'),
-  direccion: z
-    .string({ error: 'La dirección es obligatoria' })
-    .trim()
-    .min(1, 'La dirección es obligatoria')
-    .max(150, 'La dirección no puede exceder 150 caracteres'),
+  direccion: optionalText(150, 'La dirección no puede exceder 150 caracteres'),
   ciudad: optionalText(60, 'La ciudad no puede exceder 60 caracteres'),
   estado_republica: optionalText(
     60,

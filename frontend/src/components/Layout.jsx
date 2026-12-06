@@ -98,13 +98,10 @@ function SidebarContent({ onNavigate, logoUrl, rol }) {
       </Link>
 
       <nav
-        className="flex-1 px-3 py-4"
+        className="flex flex-1 flex-col overflow-y-auto px-3 py-4"
         aria-label="Navegación principal"
       >
-        <p className="px-3 pb-2 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-cream/45">
-        </p>
-
-        <div className="space-y-1">
+        <div className="flex flex-1 flex-col justify-evenly gap-1">
           {items.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}

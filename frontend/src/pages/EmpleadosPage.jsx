@@ -8,8 +8,6 @@ import {
   RefreshCw,
   Search,
   UserRound,
-  UserRoundCheck,
-  UserRoundX,
 } from 'lucide-react';
 import { empleadosApi } from '../api/empleados.js';
 import { rolesApi } from '../api/roles.js';
@@ -359,22 +357,32 @@ export default function EmpleadosPage() {
     ? `${fullName(estadoTarget)} ya no podrá iniciar sesión si desactivas su cuenta.`
     : '';
 
-  function renderEstadoBadge(empleado) {
+  function renderEstadoSelect(empleado) {
     const activo = empleado.estado === 'activo';
     return (
-      <span
-        className={cn(
-          'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold',
-          activo ? 'bg-sage text-forest' : 'bg-danger/10 text-danger',
-        )}
+      <select
+        value={empleado.estado}
+        aria-label={`Estado de ${fullName(empleado)}`}
+        disabled={updatingEstadoId === empleado.id_empleado}
+        onChange={(event) => {
+          if (event.target.value === 'inactivo') {
+            openDeactivate(empleado);
+          } else {
+            void updateEstado(empleado, 'activo');
+          }
+        }}
+        className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${activo
+          ? 'bg-forest/10 text-forest'
+          : 'bg-red-100 text-red-700'
+        }`}
       >
-        {activo ? 'Activo' : 'Inactivo'}
-      </span>
+        <option value="activo">Activo</option>
+        <option value="inactivo">Inactivo</option>
+      </select>
     );
   }
 
   function renderActions(empleado) {
-    const activo = empleado.estado === 'activo';
     return (
       <div className="flex justify-end gap-1">
         <IconButton
@@ -382,17 +390,6 @@ export default function EmpleadosPage() {
           icon={Pencil}
           variant="edit"
           onClick={() => openEdit(empleado)}
-        />
-        <IconButton
-          label={`${activo ? 'Desactivar' : 'Activar'} ${fullName(empleado)}`}
-          icon={activo ? UserRoundX : UserRoundCheck}
-          variant={activo ? 'archive' : 'restore'}
-          onClick={() =>
-            activo
-              ? openDeactivate(empleado)
-              : updateEstado(empleado, 'activo')
-          }
-          loading={updatingEstadoId === empleado.id_empleado}
         />
       </div>
     );
@@ -517,7 +514,7 @@ export default function EmpleadosPage() {
                           {formatRole(empleado.rol)}
                         </span>
                       </td>
-                      <td className="px-4 py-4 sm:px-6">{renderEstadoBadge(empleado)}</td>
+                      <td className="px-4 py-4 sm:px-6">{renderEstadoSelect(empleado)}</td>
                       <td className="whitespace-nowrap px-4 py-4 text-right sm:px-6">
                         {renderActions(empleado)}
                       </td>
@@ -537,7 +534,7 @@ export default function EmpleadosPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold text-ink">{fullName(empleado)}</p>
-                        {renderEstadoBadge(empleado)}
+                        {renderEstadoSelect(empleado)}
                       </div>
                       <p className="mt-1 break-all text-sm leading-6 text-muted">
                         {empleado.correo}
