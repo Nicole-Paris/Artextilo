@@ -368,7 +368,7 @@ export default function EmpleadosPage() {
           if (event.target.value === 'inactivo') {
             openDeactivate(empleado);
           } else {
-            updateEstado(empleado, 'activo');
+            void updateEstado(empleado, 'activo');
           }
         }}
         className={`rounded-full border border-transparent px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay disabled:opacity-50 ${activo
