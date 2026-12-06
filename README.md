@@ -11,7 +11,6 @@ Sistema web para la gestión dpedidos, inventario, clientes, empleados, roles y 
 * MySQL
 * Docker y Docker Compose
 * Git y Github 
-* GitHub Actions
 
 ## Estructura del repositorio
 
