@@ -127,6 +127,143 @@ SMTP_HOST, SMTP_USER, SMTP_PASS y EMAIL_FROM se usan para configurar el envío d
 ### Frontend (`frontend/.env`)
 VITE_API_URL=/api
 
+## Endpoints de la API
+
+Base local: `http://localhost:4000/api`
+
+### Estado y autenticación
+
+| Método | Endpoint | Acceso |
+| GET | `/health` | Público |
+| GET | `/global-values/logo` | Público |
+| POST | `/auth/login` | Público |
+| POST | `/auth/logout` | Sesión iniciada |
+| POST | `/auth/recuperar-password` | Público |
+| POST | `/auth/verificar-codigo` | Público |
+| POST | `/auth/restablecer-password` | Público |
+| PUT | `/auth/perfil` | Sesión iniciada |
+
+### Roles
+
+| Método | Endpoint | Acceso |
+| GET | `/roles` | Sesión iniciada |
+
+### Sucursales
+
+| Método | Endpoint | Acceso |
+| GET | `/sucursales` | Sesión iniciada |
+| GET | `/sucursales/:id` | Sesión iniciada |
+| GET | `/sucursales/:id/dependencies` | Administrador |
+| POST | `/sucursales` | Administrador |
+| PUT | `/sucursales/:id` | Administrador |
+| DELETE | `/sucursales/:id` | Administrador |
+| POST | `/sucursales/:id/restore` | Administrador |
+
+### Empleados
+
+Todas las rutas de empleados requieren rol de administrador.
+
+| Método | Endpoint |
+| GET | `/empleados` |
+| GET | `/empleados/:id` |
+| POST | `/empleados` |
+| PUT | `/empleados/:id` |
+| DELETE | `/empleados/:id` |
+| POST | `/empleados/:id/restore` |
+| PATCH | `/empleados/:id/estado` |
+| PATCH | `/empleados/:id/sucursal` |
+
+### Clientes
+
+| Método | Endpoint | Acceso |
+| GET | `/clientes` | Sesión iniciada |
+| GET | `/clientes/:id` | Sesión iniciada |
+| POST | `/clientes` | Sesión iniciada |
+| PUT | `/clientes/:id` | Sesión iniciada |
+| DELETE | `/clientes/:id` | Sesión iniciada |
+| POST | `/clientes/:id/restore` | Sesión iniciada |
+| PATCH | `/clientes/:id/credito` | Administrador |
+
+### Categorías
+
+| Método | Endpoint | Acceso |
+| GET | `/categorias` | Sesión iniciada |
+| GET | `/categorias/:id` | Sesión iniciada |
+| POST | `/categorias` | Administrador |
+| PUT | `/categorias/:id` | Administrador |
+| DELETE | `/categorias/:id` | Administrador |
+
+### Productos
+
+| Método | Endpoint | Acceso |
+| GET | `/productos` | Sesión iniciada |
+| GET | `/productos/:id` | Sesión iniciada |
+| POST | `/productos` | Administrador |
+| PUT | `/productos/:id` | Administrador |
+| DELETE | `/productos/:id` | Administrador |
+
+### Inventario
+
+Las rutas de consulta y movimientos requieren rol de administrador, supervisor o gerente. Crear y eliminar registros, y cambiar el stock mínimo, requiere administrador.
+
+| Método | Endpoint | Acceso |
+| GET | `/inventario` | Administrador, supervisor o gerente |
+| GET | `/inventario/stats` | Administrador, supervisor o gerente |
+| GET | `/inventario/movimientos` | Administrador, supervisor o gerente |
+| POST | `/inventario/movimientos` | Administrador, supervisor o gerente |
+| GET | `/inventario/:id` | Administrador, supervisor o gerente |
+| POST | `/inventario/:id/movimientos` | Administrador, supervisor o gerente |
+| POST | `/inventario` | Administrador |
+| PATCH | `/inventario/:id/stock-minimo` | Administrador |
+| DELETE | `/inventario/:id` | Administrador |
+
+### Caja
+
+| Método | Endpoint | Acceso |
+| GET | `/caja` | Sesión iniciada |
+| GET | `/caja/abierta` | Sesión iniciada |
+| GET | `/caja/:id` | Sesión iniciada |
+| GET | `/caja/:id/pagos` | Sesión iniciada |
+| POST | `/caja/abrir` | Administrador, supervisor o gerente |
+| POST | `/caja/:id/cerrar` | Administrador, supervisor o gerente |
+
+### Pedidos y pagos
+
+| Método | Endpoint | Acceso |
+| GET | `/pedidos` | Sesión iniciada |
+| GET | `/pedidos/stats` | Sesión iniciada |
+| GET | `/pedidos/:id` | Sesión iniciada |
+| POST | `/pedidos` | Sesión iniciada |
+| PUT | `/pedidos/:id` | Sesión iniciada |
+| POST | `/pedidos/:id/pagos` | Sesión iniciada |
+| PATCH | `/pedidos/:id/estado` | Sesión iniciada |
+| POST | `/pedidos/:id/cancelar` | Sesión iniciada |
+
+### Devoluciones
+
+Todas las rutas requieren rol de administrador.
+
+| Método | Endpoint |
+| GET | `/devoluciones` |
+| GET | `/devoluciones/:id` |
+| GET | `/devoluciones/pedido/:idPedido` |
+| POST | `/devoluciones` |
+
+### Valores globales
+
+La lectura requiere sesión iniciada. Las modificaciones requieren administrador. La ruta pública para consultar el logo aparece en la sección de estado y autenticación.
+
+| Método | Endpoint | Acceso |
+| GET | `/global-values` | Sesión iniciada |
+| GET | `/global-values/:id` | Sesión iniciada |
+| POST | `/global-values` | Administrador |
+| PUT | `/global-values/:id` | Administrador |
+| DELETE | `/global-values/:id` | Administrador |
+| PUT | `/global-values/logo` | Administrador |
+
+### Reportes
+| Método | Endpoint | Acceso |
+| GET | `/reportes` | Administrador |
 
 ## Arquitectura 
 <img width="386" height="604" alt="image" src="https://github.com/user-attachments/assets/800d49b8-12da-4268-a218-5df59bd14bce" />
